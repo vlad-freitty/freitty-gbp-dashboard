@@ -240,7 +240,7 @@ label.check { display: inline-flex; align-items: center; gap: 8px; color: var(--
 .signal:hover { background: var(--surface-3); }
 .signal:active { transform: scale(0.98); }
 .signal i { font-size: 20px; flex: none; margin-top: 2px; }
-.signal.crit i { color: var(--bad); } .signal.down i { color: var(--warn); } .signal.up i { color: var(--good); }
+.signal.new i { color: var(--accent); } .signal.crit i { color: var(--bad); } .signal.down i { color: var(--warn); } .signal.up i { color: var(--good); }
 .signal .t { font-size: 14px; line-height: 20px; font-weight: 600; }
 .signal .b { font-size: 12px; line-height: 16px; color: var(--text-2); margin-top: 2px; }
 .ok-note { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: 12px; background: var(--good-wash); color: var(--good-text); }

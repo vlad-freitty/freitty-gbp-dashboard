@@ -90,9 +90,7 @@ Nothing to do. Open the Vercel URL.
   1. Put `credentials.json` next to `pull_gbp.py`.
   2. Run `python pull_gbp.py --auth`.
   3. Paste the new `token.json` into the secret.
-- **New location**:
-  1. Add it to `locations.yaml` with its name, `location_id`, `account_id` and `address`. `python pull_gbp.py --list-locations` prints the IDs.
-  2. Trigger the workflow manually with `days` = 540 and `locations` = its name, to backfill only that hub.
+- **New location**: nothing to do. Every daily pull lists the profiles of every GBP account the token can see. A profile missing from `locations.yaml` is appended there (marked `auto_added`), gets its full history (540 days) in the same run, and the bot commits both files. The overview then shows a «Новий профіль у GBP» signal until the hub gets its ClickUp facts (type, operator, CallRail, page, coordinates); ask Claude to add them. To keep a test or duplicate profile out, put its id in `ignore_locations`. A hub added by hand also gets the full history on its next pull. The profile only shows up once the Google login behind `GBP_TOKEN_JSON` can see it, i.e. it sits in one of the two GBP accounts or that login is a manager on it.
 - **Thresholds for the *Needs attention* tab**: edit `SIG` at the top of the signals section in `site/index.html`. The defaults are: a drop of 30% or more is red, growth of 50% or more is green, and locations with a small baseline are ignored.
 
 ## Local run (optional)

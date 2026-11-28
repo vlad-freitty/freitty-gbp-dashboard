@@ -318,7 +318,12 @@
       if (!inSel(r.locId) || !(r.ts >= since) || !r.stars || r.stars > 3) continue;
       out.push({ sev: r.reply ? "down" : "crit", hub: r.hub, t: `Відгук ${r.stars}★${r.reply ? "" : ", без відповіді"}`, b: r.comment ? `«${r.comment.replace(/\s+/g, " ").slice(0, 110)}${r.comment.length > 110 ? "…" : ""}»` : "Оцінка без тексту.", link: `#reviews/${encodeURIComponent(r.hub)}`, pct: -1 });
     }
-    const order = { crit: 0, down: 1, up: 2 };
+    // hubs the daily pull added on its own: ask for their ClickUp facts until someone fills them in
+    for (const l of L()) {
+      if (!l.auto_added || l.type) continue;
+      out.push({ sev: "new", hub: l.name, t: "Новий профіль у GBP", b: `Знайдено автоматично ${fmtDay(new Date(l.auto_added + "T00:00:00Z"))}, історію підтягнуто. Додайте в locations.yaml дані з ClickUp: тип, оператора, номери CallRail, сторінку хабу, координати.` });
+    }
+    const order = { crit: 0, new: 1, down: 2, up: 3 };
     return { list: out.sort((x, y) => order[x.sev] - order[y.sev] || (x.pct ?? 0) - (y.pct ?? 0)), cA, e, bA, bB };
   }
 
@@ -349,7 +354,7 @@
     // signals
     const S = computeSignals();
     $("sig-window").textContent = `Останні 7 днів (${fmtDay(dateAt(S.cA))} – ${fmtDay(dateAt(S.e))}) проти середнього тижня за ${fmtDay(dateAt(S.bA))} – ${fmtDay(dateAt(S.bB))}. Позначено падіння від ${SIG.dropPct}% і зростання від ${SIG.upPct}%; хаби з малою базою не враховано.`;
-    const icon = { crit: "ph-fill ph-warning-octagon", down: "ph-fill ph-trend-down", up: "ph-fill ph-trend-up" };
+    const icon = { crit: "ph-fill ph-warning-octagon", new: "ph-fill ph-map-pin-plus", down: "ph-fill ph-trend-down", up: "ph-fill ph-trend-up" };
     const bad = S.list.filter(s => s.sev !== "up"), good = S.list.filter(s => s.sev === "up");
     const card = s => `<button type="button" class="signal ${s.sev}" data-hub="${esc(s.hub)}" data-link="${esc(s.link || "")}"><i class="ph ${icon[s.sev]}" aria-hidden="true"></i><span><span class="t">${esc(s.hub)} · ${esc(s.t)}</span><span class="b" style="display:block">${esc(s.b)}</span></span></button>`;
     $("ov-signals").innerHTML =
@@ -839,9 +844,11 @@
 
 
   // ---------- hub filter UI (region groups with a checkbox each, like a multiselect) ----------
-  const REGION = { IL: "Середній Захід", OH: "Середній Захід", MI: "Середній Захід", NY: "Північний Схід", NJ: "Північний Схід",
-    GA: "Південний Схід", NC: "Південний Схід", SC: "Південний Схід", TN: "Південний Схід", TX: "Південний Захід",
-    CA: "Захід", OR: "Захід", NV: "Захід", CO: "Захід" };
+  // every state has a group, so a hub the daily pull finds in a new state lands in the right region
+  const REGION = {};
+  [["Середній Захід", "IL OH MI IN WI MN IA MO KS NE ND SD"], ["Північний Схід", "NY NJ PA MA CT RI NH VT ME"],
+   ["Південний Схід", "GA NC SC TN FL AL MS KY VA WV MD DE DC"], ["Південний Захід", "TX OK AZ NM LA AR"],
+   ["Захід", "CA OR NV CO WA ID UT MT WY AK HI"]].forEach(([r, st]) => st.split(" ").forEach(s => { REGION[s] = r; }));
   const REGION_ORDER = ["Середній Захід", "Північний Схід", "Південний Схід", "Південний Захід", "Захід", "Інше"];
   const stateOf = l => (/\b([A-Z]{2})\)?$/.exec(l.name) || [])[1] || "";
   const regionOf = l => REGION[stateOf(l)] || "Інше";

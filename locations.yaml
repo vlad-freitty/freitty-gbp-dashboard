@@ -20,14 +20,18 @@
 #
 mode: include
 
-# To add a new location:
-#   1. Find its ID — easiest way is the GBP URL when editing the location,
-#      or run `list_locations.bat` (NOTE: list_locations also hits the
-#      quota-limited API and may need to wait/retry).
-#   2. Add a new entry below.
-#   3. Run pull_gbp.bat — the new location is picked up automatically and
-#      backfilled within `lookback_days` window. For full history of a
-#      newly-added location, run `backfill.bat`.
+# NEW LOCATIONS are found automatically. Every daily pull lists the profiles of
+# every GBP account this login can see (3 requests). A profile that is not
+# below yet is appended to manual_locations (marked `auto_added`), gets its
+# full history (initial_backfill_days) in the same run and shows up on the
+# dashboard after the deploy. Permanently closed profiles are skipped.
+# Then add its ClickUp facts (type, operator, CallRail, page) by hand or ask Claude.
+auto_discover: true
+# Profile ids the daily pull must never add (test or duplicate profiles):
+ignore_locations: []
+
+# To add a location by hand: add an entry below with its location_id and
+# account_id; the next pull gives it the full history automatically.
 # Per-hub facts below `address` come from the ClickUp «Locations Directory» list
 # (901523229900): type FREITTY / Complimentary, operator, CallRail numbers, links, coordinates.
 # Ask Claude to re-sync them when that list changes.

@@ -962,6 +962,111 @@ def resolve_locations(cfg: dict, creds, force_refresh: bool = False) -> list[dic
     return found
 
 
+DISCOVER_MASK = "name,title,storefrontAddress,latlng,openInfo,metadata"
+
+
+def _hub_name(title: str, addr: dict, taken: set[str]) -> str:
+    """'FREITTY Cross-Dock Greenwood' + IN -> 'Greenwood, IN' (same style as manual_locations)."""
+    import re
+    city = re.sub(r"^\s*freitty\b[\s\-·|]*(cross[\s\-]?dock)?[\s\-·|]*", "", title or "", flags=re.I).strip()
+    city = city or (addr.get("locality") or "").strip() or "New hub"
+    state = (addr.get("administrativeArea") or "").strip()
+    name = f"{city}, {state}" if state and not city.endswith(state) else city
+    base, k = name, 2
+    while name.lower() in taken:
+        name, k = f"{base} ({k})", k + 1
+    return name
+
+
+def _append_manual_locations(entries: list[dict]) -> None:
+    """Append entries to the manual_locations block of locations.yaml as text, so every comment stays."""
+    import json
+    text = CONFIG_FILE.read_text(encoding="utf-8")
+    lines = text.split("\n")
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("manual_locations:"))
+    end = len(lines)
+    for i in range(start + 1, len(lines)):
+        ln = lines[i]
+        if ln.strip() and not ln[0].isspace() and not ln.startswith("-"):
+            end = i
+            break
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    q = lambda v: json.dumps(v, ensure_ascii=False)
+    block = []
+    for e in entries:
+        block.append(f"  - name: {q(e['name'])}")
+        for k in ("location_id", "account_id", "address", "maps_url", "review_url"):
+            if e.get(k):
+                block.append(f"    {k}: {q(str(e[k]))}")
+        if e.get("lat") is not None:
+            block.append(f"    lat: {e['lat']}")
+            block.append(f"    lng: {e['lng']}")
+        block.append(f"    auto_added: {q(e['auto_added'])}   # found by the daily pull; add the ClickUp facts by hand")
+    new_text = "\n".join(lines[:end] + block + lines[end:])
+    parsed = yaml.safe_load(new_text)  # never write a file the next run can't read
+    ids = {str(l["location_id"]) for l in parsed.get("manual_locations") or []}
+    if not all(str(e["location_id"]) in ids for e in entries):
+        raise RuntimeError("appended entries did not land in manual_locations")
+    CONFIG_FILE.write_text(new_text, encoding="utf-8", newline="\n")
+
+
+def discover_new_locations(cfg: dict, creds) -> list[dict]:
+    """Every run: list the locations of every GBP account this login can see (3 requests), and add
+    the ones missing from manual_locations to locations.yaml. Permanently closed profiles and ids in
+    `ignore_locations` are left out."""
+    manual = cfg.get("manual_locations") or []
+    known = {str(l["location_id"]) for l in manual} | {str(x) for x in (cfg.get("ignore_locations") or [])}
+    taken = {str(l["name"]).lower() for l in manual}
+    try:
+        accounts = [a.get("name", "") for a in list_accounts(creds)]
+    except Exception as e:
+        log.warning("  accounts list failed (%s); using the accounts from locations.yaml", e)
+        accounts = []
+    accounts = sorted(set(accounts) | {f"accounts/{l['account_id']}" for l in manual if l.get("account_id")})
+    today = dt.date.today().isoformat()
+    new: list[dict] = []
+    seen = 0
+    for acc in accounts:
+        page_token = None
+        while True:
+            params = {"readMask": DISCOVER_MASK, "pageSize": "100"}
+            if page_token:
+                params["pageToken"] = page_token
+            data = http_get(creds, f"{BUSINESS_INFO_API_BASE}/{acc}/locations", params)
+            for loc in data.get("locations", []):
+                seen += 1
+                lid = loc.get("name", "").split("/")[-1]
+                if not lid or lid in known:
+                    continue
+                known.add(lid)
+                if (loc.get("openInfo") or {}).get("status") == "CLOSED_PERMANENTLY":
+                    log.info("  skip closed profile %s (%s)", loc.get("title"), lid)
+                    continue
+                addr = loc.get("storefrontAddress") or {}
+                meta = loc.get("metadata") or {}
+                ll = loc.get("latlng") or {}
+                name = _hub_name(loc.get("title", ""), addr, taken)
+                taken.add(name.lower())
+                street = ", ".join(addr.get("addressLines") or [])
+                tail = " ".join(x for x in [addr.get("administrativeArea"), addr.get("postalCode")] if x)
+                new.append({
+                    "name": name, "location_id": lid, "account_id": acc.split("/")[-1],
+                    "address": ", ".join(x for x in [street, addr.get("locality"), tail] if x),
+                    "maps_url": meta.get("mapsUri", ""), "review_url": meta.get("newReviewUri", ""),
+                    "lat": ll.get("latitude"), "lng": ll.get("longitude"), "auto_added": today,
+                })
+            page_token = data.get("nextPageToken")
+            if not page_token:
+                break
+    log.info("  %d profile(s) in %d account(s); %d new", seen, len(accounts), len(new))
+    if new:
+        _append_manual_locations(new)
+        for e in new:
+            log.info("  NEW hub added to locations.yaml: %s (%s)", e["name"], e["location_id"])
+    return new
+
+
 def cmd_list_locations() -> None:
     creds = get_credentials()
     accounts = list_accounts(creds)
@@ -1021,10 +1126,21 @@ def cmd_pull(backfill: bool, days_override: int | None, export_only: bool,
 
     creds = get_credentials()
     locations = resolve_locations(cfg, creds, force_refresh=refresh_locations)
+    mode = (cfg.get("mode") or "include").lower().strip()
+    if mode == "include" and cfg.get("auto_discover", True) and not only:
+        log.info("")
+        log.info("=== Checking GBP for new locations ===")
+        try:
+            for e in discover_new_locations(cfg, creds):
+                locations.append({k: e[k] for k in ("name", "location_id", "account_id", "address")})
+        except Exception as e:
+            log.error("  new-location check failed: %s (pulling the known hubs anyway)", e)
     if only:
-        wanted = {w.strip().lower() for w in only.split(",") if w.strip()}
+        # names carry a comma ("Memphis, TN"), so match the city alone, the full name or the id
+        wanted = {w.strip().lower() for w in only.split(",") if w.strip()} | {only.strip().lower()}
         locations = [l for l in locations
-                     if l["name"].lower() in wanted or str(l["location_id"]) in wanted]
+                     if l["name"].lower() in wanted or l["name"].split(",")[0].strip().lower() in wanted
+                     or str(l["location_id"]) in wanted]
         log.info("--locations filter: %d location(s) selected", len(locations))
     if not locations:
         log.error("No locations to pull. Check locations.yaml.")
@@ -1033,8 +1149,16 @@ def cmd_pull(backfill: bool, days_override: int | None, export_only: bool,
     today = dt.date.today()
     end = today - dt.timedelta(days=REPORTING_LAG_DAYS)
     start = end - dt.timedelta(days=lookback - 1)
+    # hubs with no daily rows yet (just discovered or just added by hand) get the full history
+    full_start = end - dt.timedelta(days=int(cfg.get("initial_backfill_days") or 540) - 1)
+    have = {r[0] for r in conn.execute("SELECT DISTINCT location_id FROM gbp_metrics")}
+    fresh = {str(l["location_id"]) for l in locations if str(l["location_id"]) not in have}
+    if fresh and full_start < start:
+        log.info("New hub(s) without history, pulling from %s: %s", full_start,
+                 ", ".join(l["name"] for l in locations if str(l["location_id"]) in fresh))
+    loc_start = lambda lid: min(start, full_start) if str(lid) in fresh else start
 
-    started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    started =dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     pulled_at = started
     total_added = 0
     total_updated = 0
@@ -1054,7 +1178,7 @@ def cmd_pull(backfill: bool, days_override: int | None, export_only: bool,
         name = loc["name"]
         loc_id = str(loc["location_id"])
         try:
-            data = fetch_daily_metrics(creds, loc_id, metrics, start, end)
+            data = fetch_daily_metrics(creds, loc_id, metrics, loc_start(loc_id), end)
             for d, m, v in data:
                 daily_rows.append((d.isoformat(), loc_id, name, m, v, pulled_at))
             log.info("  [%d/%d] %-30s OK  %d datapoints", i + 1, len(locations), name, len(data))
@@ -1070,7 +1194,7 @@ def cmd_pull(backfill: bool, days_override: int | None, export_only: bool,
         still_failed = []
         for f in failures:
             try:
-                data = fetch_daily_metrics(creds, f["id"], metrics, start, end)
+                data = fetch_daily_metrics(creds, f["id"], metrics, loc_start(f["id"]), end)
                 for d, m, v in data:
                     daily_rows.append((d.isoformat(), f["id"], f["name"], m, v, pulled_at))
                 log.info("  retry %-30s OK  %d datapoints", f["name"], len(data))
@@ -1102,7 +1226,8 @@ def cmd_pull(backfill: bool, days_override: int | None, export_only: bool,
             name = loc["name"]
             loc_id = str(loc["location_id"])
             n_for_loc = 0
-            for (y, m) in months:
+            loc_months = _month_range(loc_start(loc_id), end)
+            for (y, m) in loc_months:
                 try:
                     data = fetch_search_keywords_for_month(creds, loc_id, y, m)
                     for (yy, mm, kw, v, is_thr) in data:
@@ -1115,7 +1240,7 @@ def cmd_pull(backfill: bool, days_override: int | None, export_only: bool,
                 if pause_between > 0:
                     _time.sleep(pause_between)
             log.info("  [%d/%d] %-30s OK  %d keyword rows across %d months",
-                     i + 1, len(locations), name, n_for_loc, len(months))
+                     i + 1, len(locations), name, n_for_loc, len(loc_months))
 
         added_kw, updated_kw = db_upsert_keywords(conn, kw_rows)
         total_added += added_kw; total_updated += updated_kw
