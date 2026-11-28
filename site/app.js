@@ -42,8 +42,9 @@
 
   // ---------- hub selection (global filter) ----------
   UI.sel = new Set();
-  const L = () => D.locs.filter(l => UI.sel.has(l.id));
-  const inSel = id => UI.sel.has(id);
+  // empty selection means "all hubs" (like a cleared multiselect)
+  const L = () => (UI.sel.size ? D.locs.filter(l => UI.sel.has(l.id)) : D.locs.slice());
+  const inSel = id => !UI.sel.size || UI.sel.has(id);
   // dropdown of the selected hubs; keeps the chosen hub if it is still selected
   function hubOptions(sel, state) {
     const opts = `<option value="all">Усі обрані хаби</option>` + L().map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
@@ -134,6 +135,20 @@
   const covDays = (locId, a, b) => { const P = D.P[locId]; a = Math.max(0, a); b = Math.min(D.n - 1, b); return b < a ? 0 : P.cov[b + 1] - P.cov[a]; };
   const dateAt = i => new Date(D.start.getTime() + i * DAY);
   const idxOf = d => Math.round((d - D.start) / DAY);
+  // ISO 8601 week of a UTC date -> {y, w, label: "2026-W47"}
+  function isoWeek(d) {
+    const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+    const y = t.getUTCFullYear(), w = Math.ceil(((t - Date.UTC(y, 0, 1)) / DAY + 1) / 7);
+    return { y, w, label: `${y}-W${String(w).padStart(2, "0")}` };
+  }
+  // full ISO weeks (Mon–Sun) inside [a, b]
+  function isoWeeks(a, b) {
+    const out = [];
+    let s0 = a + ((8 - (dateAt(a).getUTCDay() || 7)) % 7);          // first Monday on/after a
+    for (; s0 + 6 <= b; s0 += 7) out.push({ a: s0, b: s0 + 6, ...isoWeek(dateAt(s0)) });
+    return out;
+  }
 
   function hubStats(locId, a, b) {
     const v = k => sum(locId, [k], a, b);
@@ -434,10 +449,13 @@
   function renderHub() {
     const sel = $("hub-select");
     if (!sel.options.length) {
-      sel.innerHTML = D.locs.map(l => `<option value="${esc(l.name)}">${esc(l.name)}</option>`).join("");
-      sel.addEventListener("change", () => { location.hash = hubLink(sel.value); });
+      sel.innerHTML = `<option value="" disabled>Оберіть хаб…</option>` + regionGroups().map(g => `<optgroup label="${esc(g.name)}">${g.locs.map(l => `<option value="${esc(l.name)}">${esc(l.name)}</option>`).join("")}</optgroup>`).join("");
+      sel.addEventListener("change", () => { if (sel.value) location.hash = hubLink(sel.value); });
     }
-    const loc = D.byName[UI.hub] || D.locs.find(l => l.name.startsWith("Stockton")) || D.locs[0];
+    const loc = D.byName[UI.hub] || null;
+    if (!loc) { renderHubPicker(); return; }
+    $("hub-content").hidden = false; $("hub-pick").hidden = true;
+    $("hub-cmp").closest("label").style.display = ""; $("hub-to-fc").style.display = "";
     const cs = $("hub-cmp");
     if (!cs.options.length) {
       cs.innerHTML = `<option value="none">Ні з чим</option><option value="avg">Середнє обраних хабів</option>` + D.locs.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
@@ -487,7 +505,7 @@
     else $("hub-intent").innerHTML = empty("Жоден запит цього хабу не досяг порогу Google у 15 пошуків.");
 
     // weekly views
-    const weeks = []; for (let e = b; e - 6 >= a; e -= 7) weeks.unshift(e);
+    const wk = isoWeeks(a, b), weeks = wk.map(w => w.b);
     const wSeries = [
       { name: "Карти", color: "--s1", values: weeks.map(e => sum(loc.id, MAPS, e - 6, e)) },
       { name: "Пошук", color: "--s2", values: weeks.map(e => sum(loc.id, ["dsearch", "msearch"], e - 6, e)) },
@@ -508,8 +526,8 @@
     }).filter(Boolean);
     legend($("hub-weekly-legend"), wSeries);
     $("hub-weekly-legend").insertAdjacentHTML("beforeend", wMarks.length ? `<span><span class="swatch" style="background:${C.color("--s5")};transform:rotate(45deg)"></span>Тиждень з публікаціями</span>` : "");
-    C.line($("hub-weekly"), { labels: weeks.map(e => fmtDay(dateAt(e - 6))), series: wSeries, fmt: fmtInt, height: 240, marks: wMarks,
-      tipTitle: i => `${fmtDay(dateAt(weeks[i] - 6))} – ${fmtDay(dateAt(weeks[i]))}`, ariaLabel: "Перегляди профілю за тижнями" });
+    C.line($("hub-weekly"), { labels: wk.map(w => w.label), series: wSeries, fmt: fmtInt, height: 240, marks: wMarks,
+      tipTitle: i => `${wk[i].label} · ${fmtDay(dateAt(wk[i].a))} – ${fmtDay(dateAt(wk[i].b))}`, ariaLabel: "Перегляди профілю за тижнями" });
 
     // terms
     const agg = new Map();
@@ -532,6 +550,18 @@
       : `<tbody><tr><td>${empty("На цьому профілі ще немає дописів.", "ph-megaphone")}</td></tr></tbody>`;
   }
 
+  function renderHubPicker() {
+    const sel = $("hub-select");
+    if (!sel.options.length) { renderHub(); return; }
+    sel.value = "";
+    $("hub-content").hidden = true; $("hub-pick").hidden = false;
+    $("hub-cmp").closest("label").style.display = "none"; $("hub-to-fc").style.display = "none";
+    $("page-title").textContent = "Хаб"; $("page-lead").textContent = "Оберіть хаб, щоб побачити його профіль Google Business у деталях.";
+    $("hub-address").textContent = ""; $("hub-facts").innerHTML = "";
+    const { a, b } = UI.period;
+    $("hub-pick").innerHTML = regionGroups().map(g => `<div class="card"><div class="card-head"><h2 class="title-3">${esc(g.name)}</h2><span class="caption-5 muted">${hubWord(g.locs.length)}</span></div>
+      <div class="pick-grid">${g.locs.map(l => { const st = hubStats(l.id, a, b); return `<a class="pick" href="${hubLink(l.name)}"><span class="body-5">${esc(l.name)}</span><span class="caption-5 muted">${fmtInt(st.calls)} дзвінків · ${fmtInt(st.views)} переглядів</span></a>`; }).join("")}</div></div>`).join("");
+  }
   const trim = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
   function daysAgo(t) { const d = Math.floor((Date.now() - t) / DAY); return d <= 0 ? "сьогодні" : d === 1 ? "учора" : `${d} дн. тому`; }
   function intentBadge(cat) {
@@ -671,11 +701,11 @@
     const grid = L().map(l => ({ l, c: weeks.map(w => cnt(l.id, w)) })).sort((x, y) => y.c.reduce((s, v) => s + v, 0) - x.c.reduce((s, v) => s + v, 0));
     const mx = Math.max(1, ...grid.flatMap(g => g.c));
     const seq = ["--seq-100", "--seq-200", "--seq-300", "--seq-400", "--seq-500", "--seq-600"];
-    $("po-weeks").innerHTML = `<thead><tr><th></th>${weeks.map(w => `<th>${fmtDay(new Date(w))}</th>`).join("")}</tr></thead><tbody>` +
+    $("po-weeks").innerHTML = `<thead><tr><th></th>${weeks.map(w => { const iw = isoWeek(new Date(w)); return `<th title="${iw.label}: ${fmtDay(new Date(w))} – ${fmtDay(new Date(w + 6 * DAY))}">W${String(iw.w).padStart(2, "0")}</th>`; }).join("")}</tr></thead><tbody>` +
       grid.map(g => `<tr><th><a href="${hubLink(g.l.name)}">${esc(g.l.name)}</a></th>${g.c.map((v, k) => {
         const step = v ? seq[Math.min(seq.length - 1, Math.ceil((v / mx) * seq.length) - 1)] : null;
         const bg = step ? C.color(step) : "var(--surface-2)", fg = step && seq.indexOf(step) >= 3 ? "#fff" : "var(--text-2)";
-        return `<td class="cell" style="background:${bg};color:${fg}" title="${esc(g.l.name)}, тиждень з ${fmtDay(new Date(weeks[k]))}: ${v}">${v || ""}</td>`;
+        return `<td class="cell" style="background:${bg};color:${fg}" title="${esc(g.l.name)}, ${isoWeek(new Date(weeks[k])).label}: ${v}">${v || ""}</td>`;
       }).join("")}</tr>`).join("") + "</tbody>";
 
     // CTA + media
@@ -772,14 +802,14 @@
     const h = decodeURIComponent(location.hash.replace(/^#/, ""));
     const [page, arg] = h.split("/");
     UI.page = PAGES.includes(page) ? page : "overview";
-    if (UI.page === "hub" && arg) UI.hub = arg;
+    if (UI.page === "hub") UI.hub = arg || null;
     if (UI.page === "posts" && arg) UI.postsHub = arg;
     if (UI.page === "reviews" && arg) UI.reviewsHub = arg;
     if (UI.page === "forecast") UI.fcScope = arg || "network";
     document.querySelectorAll(".page").forEach(s => s.classList.toggle("active", s.id === "page-" + UI.page));
     document.querySelectorAll(".nav-link").forEach(a => { if (a.dataset.page === UI.page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    $("period-bar").style.display = ["calls", "help"].includes(UI.page) ? "none" : "";
-    $("period-bar").classList.toggle("no-period", ["forecast", "health"].includes(UI.page));
+    $("period-bar").style.display = UI.page === "help" ? "none" : "";
+    $("period-bar").classList.toggle("no-period", ["forecast", "health", "calls"].includes(UI.page));
     $("hub-filter").style.display = UI.page === "hub" ? "none" : "";
     if (UI.page !== "hub") { $("page-title").textContent = TITLES[UI.page]; $("page-lead").textContent = LEADS[UI.page]; }
     closeMenu();
@@ -808,65 +838,76 @@
   }
 
 
-  // ---------- hub filter UI ----------
-  const REGION = { CA: "Захід", OR: "Захід", NV: "Захід", CO: "Захід", IL: "Середній Захід", OH: "Середній Захід", MI: "Середній Захід",
-    TX: "Південь", GA: "Південь", NC: "Південь", SC: "Південь", TN: "Південь", NY: "Північний Схід", NJ: "Північний Схід" };
+  // ---------- hub filter UI (region groups with a checkbox each, like a multiselect) ----------
+  const REGION = { IL: "Середній Захід", OH: "Середній Захід", MI: "Середній Захід", NY: "Північний Схід", NJ: "Північний Схід",
+    GA: "Південний Схід", NC: "Південний Схід", SC: "Південний Схід", TN: "Південний Схід", TX: "Південний Захід",
+    CA: "Захід", OR: "Захід", NV: "Захід", CO: "Захід" };
+  const REGION_ORDER = ["Середній Захід", "Північний Схід", "Південний Схід", "Південний Захід", "Захід", "Інше"];
   const stateOf = l => (/\b([A-Z]{2})\)?$/.exec(l.name) || [])[1] || "";
   const regionOf = l => REGION[stateOf(l)] || "Інше";
   function maturityOf(l) {
     const days = D.n - 1 - D.first[l.id];
     return days >= 365 ? "Понад рік" : days >= 180 ? "6–12 місяців" : "До 6 місяців";
   }
-  function hubGroups() {
-    const groups = [["Тип", l => (l.type === "FREITTY" ? "FREITTY" : l.type ? "Партнерські" : "Невідомо")], ["Регіон", regionOf], ["Зрілість", maturityOf],
-      ["Google Ads", l => (l.google_ads ? "Запущено" : "Не запущено")]];
-    return groups.map(([title, fn]) => {
-      const vals = {};
-      D.locs.forEach(l => { (vals[fn(l)] = vals[fn(l)] || []).push(l.id); });
-      return { title, items: Object.entries(vals).sort((a, b) => a[0].localeCompare(b[0], "uk")) };
-    });
+  const plural = (n, one, few, many) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
+  const hubWord = n => `${n} ${plural(n, "хаб", "хаби", "хабів")}`;
+  function regionGroups() {
+    const g = {};
+    D.locs.forEach(l => { (g[regionOf(l)] = g[regionOf(l)] || []).push(l); });
+    return REGION_ORDER.filter(r => g[r]).map(r => ({ name: r, locs: g[r].sort((x, y) => x.name.localeCompare(y.name, "uk")) }));
   }
-  function saveSel() { store.set("gbp-hubs", JSON.stringify(L().map(l => l.name))); }
+  const TYPES = [["FREITTY", l => l.type === "FREITTY"], ["Партнерські", l => l.type && l.type !== "FREITTY"]];
+  function saveSel() { store.set("gbp-hubs", JSON.stringify(D.locs.filter(l => UI.sel.has(l.id)).map(l => l.name))); }
   function restoreSel() {
     let names = null; try { names = JSON.parse(store.get("gbp-hubs") || "null"); } catch (e) { names = null; }
-    UI.sel = new Set(Array.isArray(names) && names.length ? D.locs.filter(l => names.includes(l.name)).map(l => l.id) : D.locs.map(l => l.id));
-    if (!UI.sel.size) UI.sel = new Set(D.locs.map(l => l.id));
+    UI.sel = new Set(Array.isArray(names) ? D.locs.filter(l => names.includes(l.name)).map(l => l.id) : []);
+    if (UI.sel.size === D.locs.length) UI.sel = new Set();
   }
+  const sameSet = (ids) => ids.length === UI.sel.size && ids.every(id => UI.sel.has(id));
   function hubLabel() {
-    const n = UI.sel.size, N = D.locs.length;
-    if (n === N) return `Усі хаби (${N})`;
-    for (const g of hubGroups()) for (const [name, ids] of g.items) if (ids.length === n && ids.every(id => UI.sel.has(id))) return `${name} (${n})`;
-    if (n === 1) return L()[0].name;
-    return `${n} з ${N} хабів`;
+    const n = UI.sel.size;
+    if (!n) return `Усі хаби (${D.locs.length})`;
+    if (n === 1) return D.locs.find(l => UI.sel.has(l.id)).name;
+    for (const g of regionGroups()) if (sameSet(g.locs.map(l => l.id))) return `${g.name} (${n})`;
+    for (const [t, fn] of TYPES) if (sameSet(D.locs.filter(fn).map(l => l.id))) return `${t} (${n})`;
+    return hubWord(n);
   }
   function renderHubFilter() {
     $("hf-label").textContent = hubLabel();
-    const q = ($("hf-q").value || "").trim().toLowerCase();
-    $("hf-groups").innerHTML = hubGroups().map(g => `<div class="row"><span>${esc(g.title)}</span>${g.items.map(([name, ids]) => {
-      const on = ids.every(id => UI.sel.has(id)) && UI.sel.size === ids.length;
-      return `<button type="button" class="chip" aria-pressed="${on}" data-ids="${ids.join(",")}">${esc(name)} · ${ids.length}</button>`; }).join("")}</div>`).join("");
-    $("hf-list").innerHTML = D.locs.filter(l => !q || l.name.toLowerCase().includes(q)).map(l =>
-      `<label><input type="checkbox" value="${esc(l.id)}" ${UI.sel.has(l.id) ? "checked" : ""}>${esc(l.name)}</label>`).join("") || `<span class="caption-5 muted">Нічого не знайдено</span>`;
-    $("hf-groups").querySelectorAll(".chip").forEach(ch => ch.addEventListener("click", () => { UI.sel = new Set(ch.dataset.ids.split(",")); applySel(); }));
-    $("hf-list").querySelectorAll("input").forEach(cb => cb.addEventListener("change", () => {
-      if (cb.checked) UI.sel.add(cb.value); else UI.sel.delete(cb.value);
-      if (!UI.sel.size) { UI.sel.add(cb.value); cb.checked = true; }   // never an empty dashboard
+    $("hf-types").innerHTML = TYPES.map(([t, fn]) => { const ids = D.locs.filter(fn).map(l => l.id);
+      return `<button type="button" class="chip" aria-pressed="${sameSet(ids)}" data-ids="${ids.join(",")}">${esc(t)} · ${ids.length}</button>`; }).join("");
+    $("hf-list").innerHTML = regionGroups().map(g => {
+      const ids = g.locs.map(l => l.id), on = ids.filter(id => UI.sel.has(id)).length;
+      return `<div class="hf-group"><label class="hf-g"><input type="checkbox" data-group="${ids.join(",")}" ${on === ids.length ? "checked" : ""} data-ind="${on > 0 && on < ids.length ? 1 : 0}"><b>${esc(g.name.toUpperCase())}</b><span>· ${hubWord(ids.length)}</span></label>
+        ${g.locs.map(l => `<label class="hf-h"><input type="checkbox" value="${esc(l.id)}" ${UI.sel.has(l.id) ? "checked" : ""}>${esc(l.name)}</label>`).join("")}</div>`;
+    }).join("");
+    $("hf-list").querySelectorAll("input[data-ind='1']").forEach(cb => { cb.indeterminate = true; });
+    $("hf-list").querySelectorAll("input[data-group]").forEach(cb => cb.addEventListener("change", () => {
+      const ids = cb.dataset.group.split(",");
+      if (cb.checked) ids.forEach(id => UI.sel.add(id)); else ids.forEach(id => UI.sel.delete(id));
       applySel();
+    }));
+    $("hf-list").querySelectorAll("input[value]").forEach(cb => cb.addEventListener("change", () => {
+      if (cb.checked) UI.sel.add(cb.value); else UI.sel.delete(cb.value);
+      applySel();
+    }));
+    $("hf-types").querySelectorAll(".chip").forEach(ch => ch.addEventListener("click", () => {
+      const ids = ch.dataset.ids.split(","); UI.sel = sameSet(ids) ? new Set() : new Set(ids); applySel();
     }));
   }
   let selTimer = null;
-  function applySel() { saveSel(); renderHubFilter(); clearTimeout(selTimer); selTimer = setTimeout(renderPage, 120); }
+  function applySel() {
+    if (UI.sel.size === D.locs.length) UI.sel = new Set();
+    saveSel(); renderHubFilter(); clearTimeout(selTimer); selTimer = setTimeout(renderPage, 120);
+  }
   function initHubFilter() {
     const btn = $("hf-btn"), panel = $("hf-panel");
-    const open = on => { panel.hidden = !on; btn.setAttribute("aria-expanded", String(on)); if (on) { renderHubFilter(); $("hf-q").focus(); } };
+    const open = on => { panel.hidden = !on; btn.setAttribute("aria-expanded", String(on)); if (on) renderHubFilter(); };
     btn.addEventListener("click", () => open(panel.hidden));
-    $("hf-done").addEventListener("click", () => open(false));
-    $("hf-all").addEventListener("click", () => { UI.sel = new Set(D.locs.map(l => l.id)); applySel(); });
-    $("hf-none").addEventListener("click", () => { const first = D.locs[0]; UI.sel = new Set([first.id]); applySel(); });
-    $("hf-q").addEventListener("input", renderHubFilter);
+    $("hf-clear").addEventListener("click", () => { UI.sel = new Set(); applySel(); });
     document.addEventListener("click", e => { if (!panel.hidden && !$("hub-filter").contains(e.target)) open(false); });
     document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { open(false); btn.focus(); } });
-    document.querySelectorAll("#cmp-mode button").forEach(b => b.addEventListener("click", () => { UI.cmp = b.dataset.v; store.set("gbp-cmp", UI.cmp); syncPeriodUI(); renderPage(); }));
+    document.querySelectorAll("#cmp-mode button").forEach(bt => bt.addEventListener("click", () => { UI.cmp = bt.dataset.v; store.set("gbp-cmp", UI.cmp); syncPeriodUI(); renderPage(); }));
   }
 
   // mobile menu
@@ -934,6 +975,6 @@
   }
 
   // shared with forecast.js / calls.js
-  window.GBP = { D, UI, L, inSel, hubOptions, regionOf, maturityOf, prevRange, cmpLabel, covDays, sum, sumAll, hubStats, months, dateAt, idxOf, fmtInt, fmtPct, fmtDelta, fmtDate, fmtDay, MON, MON_FULL, METRIC_SETS, METRIC_LABEL, renderKpis, legend, empty, sortable, th, sortRows, hubLink, esc, store, DAY };
+  window.GBP = { D, UI, L, inSel, hubOptions, regionOf, maturityOf, regionGroups, isoWeek, isoWeeks, prevRange, cmpLabel, covDays, sum, sumAll, hubStats, months, dateAt, idxOf, fmtInt, fmtPct, fmtDelta, fmtDate, fmtDay, MON, MON_FULL, METRIC_SETS, METRIC_LABEL, renderKpis, legend, empty, sortable, th, sortRows, hubLink, esc, store, DAY };
   boot();
 })();

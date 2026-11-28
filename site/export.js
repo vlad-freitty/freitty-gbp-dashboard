@@ -50,12 +50,13 @@
   function metricsSet() {
     const { a, b } = G.UI.period, ms = METRICS.filter(m => X.metrics.has(m.key));
     const groups = X.agg ? [{ name: `Обрані хаби (${G.L().length})`, locs: G.L(), l: null }] : G.L().map(l => ({ name: l.name, locs: [l], l }));
-    const cols = ["Початок", "Кінець", "Хаб", "Тип", "Регіон", ...ms.map(m => m.label)];
+    const wk = X.gran === "week";
+    const cols = ["Початок", "Кінець", ...(wk ? ["ISO-тиждень"] : []), "Хаб", "Тип", "Регіон", ...ms.map(m => m.label)];
     const rows = [];
     for (const bk of bucketsOf(a, b)) for (const g of groups) {
       const v = k => G.sumAll(k, bk.a, bk.b, g.locs);
       const views = v(["dmaps", "dsearch", "mmaps", "msearch"]), inter = v(["calls", "dir", "web"]);
-      rows.push([iso(G.dateAt(bk.a)), iso(G.dateAt(bk.b)), g.name, g.l ? typeLabel(g.l) : "", g.l ? G.regionOf(g.l) : "",
+      rows.push([iso(G.dateAt(bk.a)), iso(G.dateAt(bk.b)), ...(wk ? [G.isoWeek(G.dateAt(bk.a)).label] : []), g.name, g.l ? typeLabel(g.l) : "", g.l ? G.regionOf(g.l) : "",
         ...ms.map(m => (m.ratio ? (views ? Math.round((inter / views) * 10000) / 10000 : null) : v(m.keys)))]);
     }
     return { cols, rows };

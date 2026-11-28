@@ -19,6 +19,27 @@
   const CH_UA = { "Google Maps Ads": "Реклама в Картах", "Google Maps (organic)": "Карти (органіка)", "Google organic (site)": "Пошук, сайт (органіка)" };
   const chName = ch => CH_UA[ch] || ch;
 
+  // CallRail company name ("FREITTY Crossdock New Jersey") -> dashboard hub ("East Brunswick, NJ")
+  const ALIAS = [[/o'?hare|wood dale|airport/, "Chicago O'Hare"], [/new jersey|east brunswick/, "East Brunswick"], [/new york|long island|bay shore/, "Long Island"],
+    [/westmont|main office|\bmain\b/, "Main (Westmont"], [/hamtramck/, "Detroit"], [/sparks/, "Reno"], [/markham|\bchicago\b/, "Markham"]];
+  const hubCache = {};
+  function hubOf(name) {
+    if (!name) return null;
+    if (name in hubCache) return hubCache[name];
+    const G = window.GBP, n = name.toLowerCase().replace(/freitty|cross[\s-]?dock/g, " ").replace(/\s+/g, " ").trim();
+    let hub = null;
+    for (const [rx, start] of ALIAS) if (rx.test(n)) { hub = G.D.locs.find(l => l.name.startsWith(start)); if (hub) break; }
+    if (!hub) hub = G.D.locs.find(l => n.includes(l.name.split(",")[0].replace(/\(.*$/, "").trim().toLowerCase()));
+    return (hubCache[name] = hub || null);
+  }
+  // global hub filter: nothing selected = everything, including calls we can't map to a hub
+  function locOk(c) {
+    const G = window.GBP;
+    if (!G.UI.sel.size) return true;
+    const h = hubOf(c.loc);
+    return !!h && G.UI.sel.has(h.id);
+  }
+
   const S = {
     loaded: false, loading: false, data: null,
     from: null, to: null, loc: "all", channels: null, gran: "day",
@@ -79,7 +100,7 @@
   function periodLabel(k, gran) {
     if (gran === "month") return new Date(k + "-01T00:00:00Z").toLocaleDateString("uk-UA", { month: "short", year: "2-digit", timeZone: "UTC" });
     const d = new Date(k + "T00:00:00Z").toLocaleDateString("uk-UA", { day: "numeric", month: "short", timeZone: "UTC" });
-    return gran === "week" ? "тиж. " + d : d;
+    return gran === "week" ? window.GBP.isoWeek(new Date(k + "T00:00:00Z")).label : d;
   }
   function allPeriods(from, to, gran) {
     const out = [];
@@ -134,9 +155,7 @@
   }
 
   function inbound() {
-    return S.data.calls.filter(c => c.dir === "inbound"
-      && (S.loc === "all" || c.loc === S.loc)
-      && S.channels.has(c.ch));
+    return S.data.calls.filter(c => c.dir === "inbound" && locOk(c) && S.channels.has(c.ch));
   }
 
   function stats(rows) {
@@ -177,10 +196,6 @@
       render();
     }));
 
-    const locs = Array.from(new Set(calls.map(c => c.loc).filter(Boolean))).sort();
-    if (S.loc !== "all" && !locs.includes(S.loc)) S.loc = "all";
-    $("calls-loc").innerHTML = `<option value="all">Усі локації</option>` +
-      locs.map(l => `<option ${l === S.loc ? "selected" : ""}>${esc(l)}</option>`).join("");
   }
 
   function render() {
@@ -195,7 +210,7 @@
     renderKPIs(rows);
     renderChart(rows);
     renderBreakdown("calls-by-ch", rows, c => c.ch, "Канал", S.chanOrder, chName);
-    renderBreakdown("calls-by-loc", rows, c => c.loc || "—", "Локація");
+    renderBreakdown("calls-by-loc", rows, c => (hubOf(c.loc) || {}).name || c.loc || "—", "Хаб");
     renderHeat(rows);
     renderRepeat(rows);
     renderSources();
@@ -297,7 +312,7 @@
 
   // ---------------- call log ----------------
   function logRows() {
-    let rows = S.data.calls.filter(c => (S.loc === "all" || c.loc === S.loc) && S.channels.has(c.ch));
+    let rows = S.data.calls.filter(c => locOk(c) && S.channels.has(c.ch));
     const f = S.logFilter;
     if (f === "outbound") rows = rows.filter(c => c.dir !== "inbound");
     else {
@@ -339,7 +354,7 @@
         return `<tr>
           <td class="nowrap">${esc(lt.date)} ${lt.hour}:${lt.min}<div class="sub">${esc(lt.tzn)}</div></td>
           <td><span class="mono">${esc(fmtPhone(c.num))}</span>${c.first ? ` <span class="badge accent">новий</span>` : ""}<div class="sub">${esc([c.name, where].filter(Boolean).join(" · "))}</div></td>
-          <td>${esc(c.loc)}</td>
+          <td>${esc((hubOf(c.loc) || {}).name || c.loc)}</td>
           <td>${esc(chName(c.ch))}<div class="sub">${esc(c.trk)}</div></td>
           <td>${esc(c.camp)}${c.kw ? `<div class="sub">${esc(c.kw)}</div>` : ""}</td>
           <td class="num">${c.ans ? fmtDur(c.dur) : "—"}</td>
@@ -404,7 +419,6 @@
       load();
     }));
     $("calls-refresh").addEventListener("click", () => load(true));
-    $("calls-loc").addEventListener("change", e => { S.loc = e.target.value; S.logShown = LOG_PAGE; render(); });
     document.querySelectorAll("#calls-gran button").forEach(b => b.addEventListener("click", () => {
       document.querySelectorAll("#calls-gran button").forEach(x => x.classList.remove("active"));
       b.classList.add("active"); S.gran = b.dataset.val; renderChart(inbound());

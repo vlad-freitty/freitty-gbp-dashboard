@@ -67,17 +67,6 @@ jobs:
           git commit -m "data: GBP pull $(date -u +%F)"
           git push
 
-      # Morning digest to Telegram (same signals as «Що потребує уваги»). Skipped quietly
-      # until the TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID secrets exist; never fails the run.
-      - name: Telegram digest
-        if: github.event_name == 'schedule' || inputs.locations == ''
-        continue-on-error: true
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
-        run: python digest.py
-
       - name: Flag partial pull
         if: steps.pull.outputs.code == '2'
         run: echo "::warning::Some locations failed this run; they will be retried tomorrow (14-day overlap)."

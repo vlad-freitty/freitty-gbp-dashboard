@@ -71,18 +71,33 @@
       <div class="caption-5 muted" style="margin-top:2px">${esc(x.ch.why)}</div><div class="caption-5" style="margin-top:4px">${x.bad.map(r => `<a href="${G.hubLink(r.l.name)}">${esc(r.l.name)}</a>`).join(", ")}</div></div></div>`).join("")
       : G.empty("Усі перевірки пройдено.", "ph-check-circle");
 
-    // matrix hubs × checks
-    const st = H.sort, list = G.sortRows(rows.map(r => ({ ...r, hub: r.l.name })), st);
-    const groups = []; CHECKS.forEach(ch => { const g = groups[groups.length - 1]; if (g && g.name === ch.group) g.n++; else groups.push({ name: ch.group, n: 1 }); });
+    // matrix hubs × checks: sortable by every column, groups split by a rule and alternating band
+    const SHORT = { primary: "Основна категорія", extra: "2+ дод. категорії", desc: "Опис 500+", hours: "Години роботи", special: "Святкові години",
+      utm: "UTM на сайті", phone: "Номер CallRail", page: "Сторінка хабу", photos: "10+ фото", fresh: "Фото за 90 дн.", post7: "Допис за 7 дн.",
+      norej: "Без відхилених", reply: "Відповіді 90%+", rating: "Оцінка 4,5+", velocity: "2+ відгуки / 30 дн.", noedits: "Без змін Google", open: "Відкритий" };
+    const st = H.sort;
+    const data = rows.map(r => { const o = { ...r, hub: r.l.name }; CHECKS.forEach((ch, k) => { o["c_" + ch.key] = r.res[k] == null ? 1 : r.res[k] ? 2 : 0; }); return o; });
+    const list = G.sortRows(data, st);
+    const groups = []; CHECKS.forEach((ch, k) => { const g = groups[groups.length - 1]; if (g && g.name === ch.group) g.n++; else groups.push({ name: ch.group, n: 1, start: k }); });
+    const firstOf = new Set(groups.map(g => g.start));
+    const altOf = k => groups.findIndex(g => k >= g.start && k < g.start + g.n) % 2 === 1;
+    const cls = k => `${firstOf.has(k) ? " gs" : ""}${altOf(k) ? " alt" : ""}`;
+    const arr = col => (st.col === col ? (st.asc ? "↑" : "↓") : "");
     const mark = v => (v == null ? `<span class="hc na" title="немає даних">–</span>` : v ? `<span class="hc ok" title="так"><i class="ph-fill ph-check-circle" aria-label="так"></i></span>` : `<span class="hc bad" title="ні"><i class="ph-fill ph-x-circle" aria-label="ні"></i></span>`);
-    $("hl-table").innerHTML = `<thead><tr><th rowspan="2" class="sortable" data-col="hub" data-type="text">Хаб <span class="arr">${st.col === "hub" ? (st.asc ? "↑" : "↓") : ""}</span></th><th rowspan="2" class="sortable num" data-col="score">Повнота <span class="arr">${st.col === "score" ? (st.asc ? "↑" : "↓") : ""}</span></th>${groups.map(g => `<th colspan="${g.n}" class="grp-h">${esc(g.name)}</th>`).join("")}<th rowspan="2"></th></tr>
-      <tr>${CHECKS.map(ch => `<th class="chk-h" title="${esc(ch.why)}">${esc(ch.label)}</th>`).join("")}</tr></thead><tbody>` +
-      list.map(r => `<tr><td class="body-5 nowrap"><a href="${G.hubLink(r.l.name)}">${esc(r.l.name)}</a></td>
-        <td class="num"><span class="inline-bar"><span class="bar" style="width:${Math.max(2, 56 * (r.score || 0))}px;background:${C.color((r.score || 0) >= 0.8 ? "--s1" : (r.score || 0) >= 0.6 ? "--s2" : "--s8")}"></span>${G.fmtPct(r.score, 0)}</span></td>
-        ${r.res.map(mark).map(h => `<td class="chk">${h}</td>`).join("")}
-        <td class="nowrap">${r.c.p && r.c.p.maps_uri ? `<a href="${esc(r.c.p.maps_uri)}" target="_blank" rel="noopener" title="Відкрити на Картах Google"><i class="ph ph-arrow-square-out" aria-hidden="true"></i></a>` : ""}</td></tr>`).join("") + "</tbody>";
+    $("hl-table").innerHTML = `<thead>
+      <tr><th rowspan="2" class="sortable hub-col" data-col="hub" data-type="text">Хаб <span class="arr">${arr("hub")}</span></th>
+        <th rowspan="2" class="sortable num score-col" data-col="score">Повнота <span class="arr">${arr("score")}</span></th>
+        ${groups.map((g, gi) => `<th colspan="${g.n}" class="grp-h gs${gi % 2 ? " alt" : ""}">${esc(g.name)}</th>`).join("")}<th rowspan="2" class="link-col"></th></tr>
+      <tr>${CHECKS.map((ch, k) => `<th class="chk-h sortable${cls(k)}" data-col="c_${ch.key}" title="${esc(ch.label)}. ${esc(ch.why)} Натисніть, щоб відсортувати.">
+        <span class="vt">${esc(SHORT[ch.key] || ch.label)}</span><span class="arr">${arr("c_" + ch.key)}</span></th>`).join("")}</tr></thead><tbody>` +
+      list.map(r => `<tr><td class="body-5 nowrap hub-col"><a href="${G.hubLink(r.l.name)}">${esc(r.l.name)}</a></td>
+        <td class="num score-col"><span class="inline-bar"><span class="bar" style="width:${Math.max(2, 48 * (r.score || 0))}px;background:${C.color((r.score || 0) >= 0.8 ? "--s1" : (r.score || 0) >= 0.6 ? "--s2" : "--s8")}"></span>${G.fmtPct(r.score, 0)}</span></td>
+        ${r.res.map((v, k) => `<td class="chk${cls(k)}">${mark(v)}</td>`).join("")}
+        <td class="nowrap link-col">${r.c.p && r.c.p.maps_uri ? `<a href="${esc(r.c.p.maps_uri)}" target="_blank" rel="noopener" title="Відкрити на Картах Google"><i class="ph ph-arrow-square-out" aria-hidden="true"></i></a>` : ""}</td></tr>`).join("") + "</tbody>";
     $("hl-table").querySelectorAll("th.sortable").forEach(th => th.addEventListener("click", () => {
-      const col = th.dataset.col; if (H.sort.col === col) H.sort.asc = !H.sort.asc; else H.sort = { col, asc: th.dataset.type === "text" || col === "score" }; render();
+      const col = th.dataset.col;
+      if (H.sort.col === col) H.sort.asc = !H.sort.asc; else H.sort = { col, asc: th.dataset.type === "text" || col === "score" || col.startsWith("c_") };
+      render();
     }));
   }
 

@@ -62,10 +62,8 @@
     <div class="hubpick" id="hub-filter">
       <button type="button" class="btn" id="hf-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="hf-panel"><i class="ph ph-map-pin" aria-hidden="true"></i><span id="hf-label">Усі хаби</span><i class="ph ph-caret-down" aria-hidden="true"></i></button>
       <div class="hf-panel" id="hf-panel" role="dialog" aria-label="Фільтр хабів" hidden>
-        <div class="hf-groups" id="hf-groups"></div>
-        <input type="search" id="hf-q" placeholder="Знайти хаб" aria-label="Знайти хаб">
+        <div class="hf-top"><button type="button" class="hf-clear" id="hf-clear">скинути</button><div class="hf-types" id="hf-types"></div></div>
         <div class="hf-list" id="hf-list"></div>
-        <div class="hf-foot"><button type="button" class="btn" id="hf-all">Усі</button><button type="button" class="btn" id="hf-none">Жодного</button><button type="button" class="btn primary" id="hf-done" style="margin-left:auto">Готово</button></div>
       </div>
     </div>
     <span class="sep period-only" aria-hidden="true"></span>
@@ -238,6 +236,8 @@
       <label class="field caption-5"><span>Порівняти з</span><select id="hub-cmp" aria-label="Порівняти з"></select></label>
       <a class="btn" id="hub-to-fc" href="#forecast" style="margin-left:auto"><i class="ph ph-chart-line-up" aria-hidden="true"></i>Прогноз для хабу</a>
     </div>
+    <div id="hub-pick" hidden></div>
+    <div id="hub-content">
     <div class="hub-facts" id="hub-facts"></div>
     <div class="kpis" id="hub-kpis"></div>
     <div class="grid span-main">
@@ -274,6 +274,7 @@
           <a class="btn" id="hub-to-posts" href="#posts">Усі публікації</a></div>
         <div class="table-wrap tall"><table class="t" id="hub-posts"></table></div>
       </div>
+    </div>
     </div>
   </section>
 
@@ -485,7 +486,6 @@
       </div>
       <label class="field caption-5"><span>з</span><input type="date" id="calls-from" aria-label="Початок"></label>
       <label class="field caption-5"><span>по</span><input type="date" id="calls-to" aria-label="Кінець"></label>
-      <select id="calls-loc" aria-label="Локація"><option value="all">Усі локації</option></select>
       <button class="btn" id="calls-refresh" type="button"><i class="ph ph-arrow-clockwise" aria-hidden="true"></i>Оновити</button>
       <span class="note caption-5" id="calls-meta"></span>
     </div>

@@ -47,6 +47,8 @@
     if (a >= 1e4) return (n / 1e3).toFixed(0) + "K";
     return Math.round(n).toLocaleString("uk-UA");
   }
+  // axis labels: every k-th, plus the last one; a regular label too close to the last is dropped
+  const showLabel = (i, n, k) => i === n - 1 || (i % k === 0 && n - 1 - i >= Math.max(1, Math.ceil(k * 0.75)));
   function el(tag, attrs = {}, parent) {
     const e = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
@@ -116,7 +118,7 @@
         if (opts.partial && opts.partial.index === i && paceTot > totals[i]) {
           el("path", { d: colPath(x, y(paceTot), bw, y(totals[i]) - y(paceTot) - 2, 4), fill: "none", stroke: css("--muted"), "stroke-width": 1.5, "stroke-dasharray": "3 3" }, svg);
         }
-        if (i % labelEvery === 0 || i === n - 1) el("text", { x: cx, y: H - 8, "text-anchor": "middle" }, svg).textContent = cat;
+        if (showLabel(i, n, labelEvery)) el("text", { x: cx, y: H - 8, "text-anchor": "middle" }, svg).textContent = cat;
         const hit = el("rect", { x: m.l + band * i, y: m.t, width: band, height: ih, fill: "transparent", style: opts.onClick ? "cursor:pointer" : null }, svg);
         hit.addEventListener("mousemove", e => {
           const rows = opts.series.map(se => ({ label: se.name, value: fmt(se.values[i] || 0), color: se.color })).reverse();
@@ -154,7 +156,7 @@
         el("rect", { x: sx, y: m.t, width: w - m.r - sx, height: ih, fill: css("--surface-2"), opacity: 0.6 }, svg);
       }
       const labelEvery = Math.ceil(n / Math.max(1, Math.floor(iw / 64)));
-      opts.labels.forEach((l, i) => { if (i % labelEvery === 0 || i === n - 1) el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, svg).textContent = l; });
+      opts.labels.forEach((l, i) => { if (showLabel(i, n, labelEvery)) el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, svg).textContent = l; });
       if (opts.band) {
         const idx = opts.band.lo.map((v, i) => (v != null ? i : null)).filter(i => i != null);
         if (idx.length) {
@@ -351,7 +353,7 @@
         el("text", { x: m.l - 8, y: y(tv) + 4, "text-anchor": "end" }, svg).textContent = compact(tv);
       });
       const every = Math.ceil(n / Math.max(1, Math.floor(iw / 48)));
-      opts.labels.forEach((l, i) => { if (i % every === 0 || i === n - 1) el("text", { x: x(i), y: m.t + ih + 18, "text-anchor": "middle" }, svg).textContent = l; });
+      opts.labels.forEach((l, i) => { if (showLabel(i, n, every)) el("text", { x: x(i), y: m.t + ih + 18, "text-anchor": "middle" }, svg).textContent = l; });
       if (opts.xTitle) el("text", { x: m.l + iw / 2, y: H - 4, "text-anchor": "middle" }, svg).textContent = opts.xTitle;
       const path = vals => { let d = "", pen = false; vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i)},${y(v)}`; pen = true; }); return d; };
       const lines = opts.series.map(s => ({ s, p: el("path", { d: path(s.values), fill: "none", stroke: css("--neutral-series"), "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round", opacity: 0.7 }, svg) }));

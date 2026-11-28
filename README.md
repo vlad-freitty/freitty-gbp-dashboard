@@ -19,7 +19,7 @@ Google Business Profile stats for all FREITTY locations, refreshed automatically
   4. The workflow commits the change, and Vercel redeploys automatically.
 - **Trailing zeros**: Google returns zeros for days it hasn't reported yet, usually the last 2–3 days. The dashboard ends the data on the last day with any views, so those zeros never read as a drop.
 
-## What's new (Nov 28): filters, health, export, digest
+## What's new (Nov 28): filters, health, export
 
 - **Hub filter on every tab**: pick hubs one by one, or by group: type (FREITTY or partner), region, maturity, Google Ads. The choice is remembered per browser.
 - **Compare with**: the previous period of equal length, or the same days a year earlier (52 weeks, so weekdays line up).
@@ -35,16 +35,6 @@ Google Business Profile stats for all FREITTY locations, refreshed automatically
 
 `locations.yaml` holds per-hub facts copied from the ClickUp list «Locations Directory» (901523229900): type, operator, CallRail numbers for Maps and Maps Ads, Maps, website and review links, coordinates, Google Ads status. Ask Claude to re-sync them when that list changes.
 
-### Telegram digest (optional)
-
-`digest.py` runs after each daily pull and sends the signals from «Що потребує уваги» to Telegram. To turn it on:
-
-1. Create a bot with @BotFather and copy its token.
-2. Add the bot to the chat and get the chat id.
-3. Add the repo secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
-4. Optionally add the variable `DASHBOARD_URL`, so the digest includes a link.
-
-Until the secrets exist, the step only prints the digest and never fails the run. Run `python digest.py --dry-run` to preview it.
 
 ## One-time setup
 

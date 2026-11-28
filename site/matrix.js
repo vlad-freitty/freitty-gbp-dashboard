@@ -34,7 +34,8 @@
     if (M.gran === "month") return { key: y * 12 + m, label: `${G.MON[m]} ${String(y).slice(2)}`, title: `${G.MON_FULL[m]} ${y}` };
     const mon = i - ((d.getUTCDay() + 6) % 7);                       // Monday of the week
     const md = G.dateAt(mon);
-    return { key: mon, label: `${md.getUTCDate()} ${G.MON[md.getUTCMonth()]}`, title: `тиждень з ${G.fmtDate(md)}` };
+    const iw = G.isoWeek(md);
+    return { key: mon, label: iw.label, title: `${iw.label}: ${G.fmtDay(md)} – ${G.fmtDate(G.dateAt(mon + 6))}` };
   }
 
   function cellStyle(intensity) {
