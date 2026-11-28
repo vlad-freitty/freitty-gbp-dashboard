@@ -33,10 +33,13 @@
       <a class="nav-link body-5" href="#reviews" data-page="reviews"><i class="ph ph-star" aria-hidden="true"></i>Відгуки</a>
       <a class="nav-link body-5" href="#search" data-page="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i>Пошук</a>
       <a class="nav-link body-5" href="#posts" data-page="posts"><i class="ph ph-megaphone" aria-hidden="true"></i>Публікації</a>
+      <a class="nav-link body-5" href="#health" data-page="health"><i class="ph ph-list-checks" aria-hidden="true"></i>Профілі</a>
       <a class="nav-link body-5" href="#forecast" data-page="forecast"><i class="ph ph-chart-line-up" aria-hidden="true"></i>Прогноз</a>
       <a class="nav-link body-5" href="#calls" data-page="calls"><i class="ph ph-phone" aria-hidden="true"></i>Дзвінки</a>
+      <a class="nav-link body-5" href="#export" data-page="export"><i class="ph ph-download-simple" aria-hidden="true"></i>Експорт</a>
     </div>
     <div style="display:flex;gap:2px">
+      <a class="icon-btn" href="#help" aria-label="Довідка: що означають метрики" title="Довідка"><i class="ph ph-question" aria-hidden="true"></i></a>
       <button class="icon-btn theme-toggle" id="theme-btn" type="button" aria-label="Тема оформлення"><i class="ph ph-circle-half" aria-hidden="true"></i></button>
       <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="Меню" aria-expanded="false" aria-controls="mobile-menu"><span class="burger" aria-hidden="true"><span></span><span></span><span></span></span></button>
     </div>
@@ -56,17 +59,29 @@
 
   <!-- global period filter (Огляд, Хаб, Пошуковий попит, Публікації) -->
   <div class="filterbar" id="period-bar">
-    <div class="seg" id="period-presets" role="group" aria-label="Період">
+    <div class="hubpick" id="hub-filter">
+      <button type="button" class="btn" id="hf-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="hf-panel"><i class="ph ph-map-pin" aria-hidden="true"></i><span id="hf-label">Усі хаби</span><i class="ph ph-caret-down" aria-hidden="true"></i></button>
+      <div class="hf-panel" id="hf-panel" role="dialog" aria-label="Фільтр хабів" hidden>
+        <div class="hf-groups" id="hf-groups"></div>
+        <input type="search" id="hf-q" placeholder="Знайти хаб" aria-label="Знайти хаб">
+        <div class="hf-list" id="hf-list"></div>
+        <div class="hf-foot"><button type="button" class="btn" id="hf-all">Усі</button><button type="button" class="btn" id="hf-none">Жодного</button><button type="button" class="btn primary" id="hf-done" style="margin-left:auto">Готово</button></div>
+      </div>
+    </div>
+    <span class="sep period-only" aria-hidden="true"></span>
+    <div class="seg period-only" id="period-presets" role="group" aria-label="Період">
       <button type="button" data-p="30">30 днів</button>
       <button type="button" data-p="90">90 днів</button>
       <button type="button" data-p="180">6 місяців</button>
       <button type="button" data-p="365">12 місяців</button>
       <button type="button" data-p="all">Увесь час</button>
     </div>
-    <span class="sep" aria-hidden="true"></span>
-    <label class="field caption-5"><span>з</span><input type="date" id="period-from" aria-label="Початок періоду"></label>
-    <label class="field caption-5"><span>по</span><input type="date" id="period-to" aria-label="Кінець періоду"></label>
-    <span class="note caption-5" id="period-note"></span>
+    <label class="field caption-5 period-only"><span>з</span><input type="date" id="period-from" aria-label="Початок періоду"></label>
+    <label class="field caption-5 period-only"><span>по</span><input type="date" id="period-to" aria-label="Кінець періоду"></label>
+    <span class="sep period-only" aria-hidden="true"></span>
+    <span class="caption-4 muted period-only">Порівняти з</span>
+    <div class="seg period-only" id="cmp-mode" role="group" aria-label="Порівняти з"><button type="button" data-v="prev">попереднім періодом</button><button type="button" data-v="yoy">роком раніше</button></div>
+    <span class="note caption-5 period-only" id="period-note"></span>
   </div>
 
   <!-- ===================== ОГЛЯД ===================== -->
@@ -98,6 +113,34 @@
     </div>
 
     <div class="card">
+      <div class="card-head">
+        <div><h2 class="title-3">Карта хабів</h2><p class="note caption-5" id="ov-map-note">Розмір кола: значення за період; колір: зміна до бази порівняння.</p></div>
+        <div class="card-tools"><div class="seg" id="ov-map-metric" role="group" aria-label="Метрика карти"><button type="button" data-v="calls">Дзвінки</button><button type="button" data-v="inter">Взаємодії</button><button type="button" data-v="views">Перегляди</button><button type="button" data-v="rating">Оцінка</button></div></div>
+      </div>
+      <div class="legend" id="ov-map-legend"></div>
+      <div id="ov-map"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><h2 class="title-3">Тренди хабів</h2><p class="note caption-5">Тижні обраного періоду. Число: сума за період; відсоток: зміна до бази порівняння. Натисніть, щоб відкрити хаб.</p></div>
+        <div class="card-tools">
+          <div class="seg" id="ov-grid-metric" role="group" aria-label="Метрика"><button type="button" data-v="calls">Дзвінки</button><button type="button" data-v="dir">Маршрути</button><button type="button" data-v="web">Сайт</button><button type="button" data-v="views">Перегляди</button></div>
+          <select id="ov-grid-sort" aria-label="Сортування"><option value="delta">Спершу ті, що падають</option><option value="value">За значенням</option><option value="name">За назвою</option></select>
+        </div>
+      </div>
+      <div class="spark-grid" id="ov-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><h2 class="title-3">Як розганяються нові хаби</h2><p class="note caption-5" id="ov-cohort-note">Кожна лінія: хаб, від першого дня активності в Google. Пунктир: медіана. Наведіть, щоб побачити хаб; натисніть, щоб відкрити.</p></div>
+        <div class="card-tools"><div class="seg" id="ov-cohort-metric" role="group" aria-label="Метрика"><button type="button" data-v="calls">Дзвінки</button><button type="button" data-v="inter">Взаємодії</button><button type="button" data-v="views">Перегляди</button></div></div>
+      </div>
+      <div id="ov-cohort"></div>
+    </div>
+
+    <div class="card">
       <div class="card-head"><div><h2 class="title-3">Охоплення Карт і залученість</h2>
         <p class="note caption-5" id="ov-scatter-note">Кожна точка: хаб; розмір відповідає кількості переглядів профілю.</p></div></div>
       <div id="ov-scatter"><div class="sk" style="height:320px"></div></div>
@@ -125,7 +168,6 @@
       <span class="caption-4 muted">Значення</span>
       <div class="seg" id="mx-cell" role="group" aria-label="Значення"><button type="button" data-v="abs">Кількість</button><button type="button" data-v="row">% рядка</button><button type="button" data-v="col">% стовпця</button></div>
     </div>
-    <div class="filterbar" style="margin-top:-16px"><span class="caption-4 muted">Хаби</span><div class="chips" id="mx-locs"></div></div>
     <p class="caption-5 muted" id="mx-note" style="margin:-8px 0 16px"></p>
     <div class="grid cols-2" id="mx-grid"></div>
     <div class="card">
@@ -161,6 +203,20 @@
       </div>
     </div>
     <div class="card" style="margin-top:16px">
+      <div class="card-head"><div><h2 class="title-3">Відповіді за хабами</h2><p class="note caption-5">Уся історія відгуків. Ціль: відповідь на кожен відгук протягом 2 днів. Google враховує відповіді власника в ранжуванні, а клієнти бачать мовчання.</p></div></div>
+      <div class="table-wrap tall"><table class="t" id="rv-reply-table"></table></div>
+    </div>
+    <div class="grid cols-2" style="margin-top:16px">
+      <div class="card">
+        <div class="card-head"><div><h2 class="title-3">Теми у відгуках</h2><p class="note caption-5" id="rv-topics-note">Про що пишуть: згадки в негативних (3★ і нижче, ліворуч) і позитивних (4–5★, праворуч) відгуках. Натисніть тему, щоб побачити ці відгуки.</p></div></div>
+        <div id="rv-topics"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2 class="title-3">Середня оцінка нових відгуків</h2><p class="note caption-5">За місяцями обраного періоду.</p></div></div>
+        <div id="rv-trend"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
       <div class="card-head">
         <div><h2 class="title-3">Усі відгуки</h2><p class="note caption-5">Уся історія відгуків з Google, з відповідями власника.</p></div>
         <div class="card-tools">
@@ -179,8 +235,10 @@
     <div class="filterbar">
       <label class="field caption-5"><span>Хаб</span><select id="hub-select" aria-label="Хаб"></select></label>
       <span class="caption-5 muted" id="hub-address"></span>
+      <label class="field caption-5"><span>Порівняти з</span><select id="hub-cmp" aria-label="Порівняти з"></select></label>
       <a class="btn" id="hub-to-fc" href="#forecast" style="margin-left:auto"><i class="ph ph-chart-line-up" aria-hidden="true"></i>Прогноз для хабу</a>
     </div>
+    <div class="hub-facts" id="hub-facts"></div>
     <div class="kpis" id="hub-kpis"></div>
     <div class="grid span-main">
       <div class="card">
@@ -283,6 +341,16 @@
         <div class="table-wrap tall"><table class="t" id="po-dupes"></table></div>
       </div>
     </div>
+    <div class="grid cols-2" style="margin-top:16px">
+      <div class="card">
+        <div class="card-head"><div><h2 class="title-3">Частота і результат</h2><p class="note caption-5" id="po-freq-note"></p></div></div>
+        <div id="po-freq"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2 class="title-3">Відхилені Google</h2><p class="note caption-5">Google не пояснює причину через API. Часті причини: телефон чи посилання в тексті, заборонені слова, фото з текстом або логотипом на весь кадр.</p></div></div>
+        <div class="table-wrap tall"><table class="t" id="po-rejected"></table></div>
+      </div>
+    </div>
     <div class="card" style="margin-top:16px">
       <div class="card-head">
         <div><h2 class="title-3">Усі публікації</h2><p class="note caption-5">Дописи обраного періоду та заплановані.</p></div>
@@ -296,6 +364,78 @@
     </div>
   </section>
 
+
+  <!-- ===================== ПРОФІЛІ (здоров'я) ===================== -->
+  <section class="page" id="page-health">
+    <div id="hl-banner"></div>
+    <div class="kpis" id="hl-kpis"></div>
+    <div class="card">
+      <div class="card-head"><div><h2 class="title-3">Що виправити першим</h2><p class="note caption-5">Перевірки, які не пройшли, від найчастішої. Під кожною: навіщо це і які хаби.</p></div></div>
+      <div id="hl-fix" class="fix-list"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2 class="title-3">Чеклист за хабами</h2><p class="note caption-5">Наведіть на назву перевірки, щоб побачити, навіщо вона. «–» означає, що даних немає або перевірка не стосується хабу.</p></div></div>
+      <div class="table-wrap tall"><table class="t health" id="hl-table"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== ЕКСПОРТ ===================== -->
+  <section class="page" id="page-export">
+    <div class="grid span-main">
+      <div class="card">
+        <div class="card-head"><div><h2 class="title-3">Що вивантажити</h2><p class="note caption-5">Хаби й період беруться з фільтра вгорі.</p></div></div>
+        <div class="ex-form">
+          <div class="ex-field"><span class="caption-4 muted">Набір даних</span><div class="ex-sets" id="ex-sets"></div></div>
+          <div class="ex-field" id="ex-gran-row"><span class="caption-4 muted">Деталізація</span><div class="seg" id="ex-gran" role="group" aria-label="Деталізація"><button type="button" data-v="day">День</button><button type="button" data-v="week">Тиждень</button><button type="button" data-v="month">Місяць</button><button type="button" data-v="total">Весь період</button></div></div>
+          <div class="ex-field" id="ex-metrics-row"><span class="caption-4 muted">Метрики</span><div class="chips" id="ex-metrics"></div></div>
+          <div class="ex-field" id="ex-agg-row"><label class="check body-6"><input type="checkbox" id="ex-agg"> Сумувати обрані хаби в один рядок</label></div>
+          <div class="ex-field"><span class="caption-4 muted">Формат</span><div class="seg" id="ex-format" role="group" aria-label="Формат"><button type="button" data-v="xlsx">Excel</button><button type="button" data-v="csv">CSV</button><button type="button" data-v="json">JSON</button></div></div>
+          <div class="ex-field" id="ex-sep-row"><span class="caption-4 muted">Роздільник CSV</span><div class="seg" id="ex-sep" role="group" aria-label="Роздільник"><button type="button" data-v=";">крапка з комою (Excel)</button><button type="button" data-v=",">кома</button></div></div>
+          <div class="ex-actions"><button type="button" class="btn primary" id="ex-go"><i class="ph ph-download-simple" aria-hidden="true"></i><span id="ex-go-label">Завантажити</span></button>
+            <button type="button" class="btn" id="ex-all"><i class="ph ph-files" aria-hidden="true"></i>Усі набори в одному Excel</button><span class="caption-5 muted" id="ex-msg"></span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2 class="title-3">Що буде у файлі</h2></div></div>
+        <div class="prose" id="ex-desc"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2 class="title-3">Попередній перегляд</h2><p class="note caption-5" id="ex-count"></p></div></div>
+      <div class="table-wrap tall"><table class="t" id="ex-preview"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== ДОВІДКА ===================== -->
+  <section class="page" id="page-help">
+    <div class="grid cols-2">
+      <div class="card prose">
+        <h2 class="title-3" style="margin-bottom:12px">Метрики</h2>
+        <dl class="gloss">
+          <dt>Перегляди профілю</dt><dd>Скільки разів профіль хабу показали в Google: Карти та Пошук, мобільні й комп’ютери. Один користувач може дати кілька переглядів за день, але Google рахує його лише раз на день.</dd>
+          <dt>Взаємодії</dt><dd>Дзвінки + запити маршруту + переходи на сайт із профілю.</dd>
+          <dt>Коефіцієнт взаємодії</dt><dd>Взаємодії, поділені на перегляди. Показує, яка частка тих, хто побачив профіль, щось зробила.</dd>
+          <dt>Дзвінки (Google)</dt><dd>Натискання «Зателефонувати» в профілі. Це не розмова: людина могла не додзвонитися. Реальні дзвінки дивіться у вкладці «Дзвінки» (CallRail).</dd>
+          <dt>Частка Карт</dt><dd>Частка переглядів, які прийшли з Карт Google. Висока частка часто означає, що профіль бачать водії поруч, а не люди, які шукали саме послугу.</dd>
+          <dt>Враховані пошуки</dt><dd>Пошукові запити, за якими показали профіль, якщо запит мав 15+ пошуків за місяць. Менші Google приховує й показує «≤15».</dd>
+          <dt>Купівельний намір</dt><dd>Запити про послугу (cross dock, transload, 3PL, freight…), а не про адресу, роботу чи інші компанії. Визначено за трекером GBP і правилами.</dd>
+          <dt>Темп місяця</dt><dd>Взаємодії поточного неповного місяця, перераховані на повний місяць, порівняно з минулим місяцем.</dd>
+        </dl>
+      </div>
+      <div class="card prose">
+        <h2 class="title-3" style="margin-bottom:12px">Як рахуються порівняння</h2>
+        <dl class="gloss">
+          <dt>Попередній період</dt><dd>Стільки ж днів одразу перед обраним періодом. «Роком раніше» означає ті самі дні 52 тижні тому, тож дні тижня збігаються.</dd>
+          <dt>Хаби в обох періодах</dt><dd>Зміну рахуємо лише по хабах, які мали дані весь базовий період. Інакше відкриття нового хабу виглядало б як зростання.</dd>
+          <dt>Затримка Google</dt><dd>Google звітує з затримкою 2–3 дні й спершу віддає нулі за неопрацьовані дні. Дашборд закінчує дані на останньому дні з переглядами.</dd>
+          <dt>Сигнали тижня</dt><dd>Останні 7 днів проти середнього тижня за 4 попередні. Позначаємо падіння від 30% і зростання від 50%, якщо база не крихітна, і нові відгуки на 3★ і нижче.</dd>
+          <dt>Прогноз</dt><dd>Вісім простих моделей, перевірених на історії; підсумок зважено за точністю. Сіра смуга: діапазон, у який реальне значення потрапляло приблизно 8 разів із 10.</dd>
+        </dl>
+        <h2 class="title-3" style="margin:24px 0 12px">Джерела й оновлення</h2>
+        <p class="body-6">Щодня о 06:15 UTC GitHub Actions тягне з Google Business Profile метрики, пошукові запити, публікації, відгуки й дані профілів за останні 14 днів і оновлює сайт. Дзвінки йдуть наживо з CallRail. Події на графіках (позначки ромбом) беруться із запусків хабів і з файлу <code>site/events.json</code>; нові події додає Claude на прохання.</p>
+      </div>
+    </div>
+  </section>
   <!-- ===================== ПРОГНОЗ ===================== -->
   <section class="page" id="page-forecast">
     <div class="filterbar">
@@ -418,6 +558,9 @@
 <script src="forecast.js"></script>
 <script src="matrix.js"></script>
 <script src="reviews.js"></script>
+<script src="insights.js"></script>
+<script src="health.js"></script>
+<script src="export.js"></script>
 <script src="calls.js"></script>
 </body>
 </html>

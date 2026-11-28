@@ -82,7 +82,7 @@
   function comparableBase() {
     const ms = completeMonths(); if (!ms.length) return { locs: [], from: 0 };
     const cutoff = ms[ms.length - 1].a - 365;
-    const locs = G.D.locs.filter(l => G.D.first[l.id] <= cutoff);
+    const locs = G.L().filter(l => G.D.first[l.id] <= cutoff);
     const lastFirst = Math.max(...locs.map(l => G.D.first[l.id]));
     const from = ms.findIndex(m => m.a >= lastFirst);
     return { locs, from: Math.max(0, from) };
@@ -110,27 +110,29 @@
     const D = G.D, keys = G.METRIC_SETS[FC.metric], fmt = G.fmtInt;
     // controls
     const sel = $("fc-scope");
-    if (!sel.options.length) {
-      sel.innerHTML = `<option value="network">Мережа (хаби, що працюють понад рік)</option>` + D.locs.map(l => `<option value="${esc(l.name)}">${esc(l.name)}</option>`).join("");
+    const opts = `<option value="network">Мережа: обрані хаби, що працюють понад рік</option>` + G.L().map(l => `<option value="${esc(l.name)}">${esc(l.name)}</option>`).join("");
+    if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; }
+    if (!sel.dataset.wired) {
+      sel.dataset.wired = "1";
       sel.addEventListener("change", () => { location.hash = sel.value === "network" ? "#forecast" : `#forecast/${encodeURIComponent(sel.value)}`; });
       document.querySelectorAll("#fc-metric button").forEach(b => b.addEventListener("click", () => { FC.metric = b.dataset.m; G.store.set("gbp-fc-metric", FC.metric); render(); }));
       const saved = G.store.get("gbp-fc-metric"); if (saved && G.METRIC_SETS[saved]) FC.metric = saved;
       return render();
     }
     document.querySelectorAll("#fc-metric button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === FC.metric)));
-    const scope = G.UI.fcScope && G.UI.fcScope !== "network" && D.byName[G.UI.fcScope] ? G.UI.fcScope : "network";
+    const scope = G.UI.fcScope && G.UI.fcScope !== "network" && D.byName[G.UI.fcScope] && G.inSel(D.byName[G.UI.fcScope].id) ? G.UI.fcScope : "network";
     sel.value = scope;
     const base = comparableBase();
     const locs = scope === "network" ? base.locs : [D.byName[scope]];
     const { ms, y } = scope === "network" ? seriesFor(base, keys) : hubSeries(locs[0], keys);
-    const R = run(y), pace = currentPace(locs, keys);
+    const R = scope === "network" && !base.locs.length ? { thin: true, n: 0, noBase: true } : run(y), pace = currentPace(locs, keys);
     const label = G.METRIC_LABEL[FC.metric];
     $("page-title").textContent = `Прогноз: ${scope === "network" ? "мережа" : scope}`;
 
     if (R.thin) {
       G.renderKpis($("fc-kpis"), []);
       $("fc-chart-note").textContent = "";
-      $("fc-chart").innerHTML = G.empty(`Для прогнозу потрібно щонайменше чотири повні місяці історії, а є ${R.n}.`, "ph-hourglass");
+      $("fc-chart").innerHTML = G.empty(R.noBase ? "Серед обраних хабів немає таких, що працюють понад рік. Оберіть хаб у списку «Для» або розширте фільтр хабів." : `Для прогнозу потрібно щонайменше чотири повні місяці історії, а є ${R.n}.`, "ph-hourglass");
       $("fc-models").innerHTML = ""; $("fc-legend").innerHTML = "";
     } else {
       const fm = futureMonths(ms[ms.length - 1]);
@@ -152,7 +154,7 @@
       C.line($("fc-chart"), { labels, series, band, splitIndex: n - 1, fmt, height: 300, markLast: false,
         tipTitle: i => (i < n ? `${G.MON_FULL[ms[i].m]} ${ms[i].y}` : `${G.MON_FULL[fm[i - n].m]} ${fm[i - n].y} · прогноз`), ariaLabel: `${label}: історія і прогноз` });
       $("fc-chart-note").textContent = scope === "network"
-        ? `${label}, повні місяці. Мережева лінія: ${base.locs.length} хабів, що працюють понад рік (${base.locs.map(l => l.name.split(",")[0]).join(", ")}), від ${G.MON_FULL[ms[0].m]} ${ms[0].y}. Новіші хаби (${D.locs.length - base.locs.length}) не входять, щоб відкриття не виглядало як зростання; їх прогноз є в таблиці нижче.`
+        ? `${label}, повні місяці. Мережева лінія: ${base.locs.length} хабів, що працюють понад рік (${base.locs.map(l => l.name.split(",")[0]).join(", ")}), від ${G.MON_FULL[ms[0].m]} ${ms[0].y}. Новіші хаби (${G.L().length - base.locs.length}) не входять, щоб відкриття не виглядало як зростання; їх прогноз є в таблиці нижче.`
         : `${label}, повні місяці від першого місяця з даними.`;
       // models table
       const rows = R.res.slice().sort((a, b) => b.w - a.w);
@@ -166,7 +168,7 @@
     }
 
     // per-hub table (selected metric)
-    const hubRows = D.locs.map(l => {
+    const hubRows = G.L().map(l => {
       const s = hubSeries(l, keys), r = run(s.y), p = currentPace([l], keys);
       if (r.thin) return { hub: l.name, last: s.y[s.y.length - 1] ?? null, f1: null, f3: null, chg: null, dir: 0, agree: null, n: 0, pace: p ? p.value : null, mape: null, thin: true };
       return { hub: l.name, last: r.last, f1: r.ens[0], f3: r.ens[2], chg: r.chg, dir: r.dir, agree: r.agree, n: r.usable.length, pace: p ? p.value : null, mape: r.mape };

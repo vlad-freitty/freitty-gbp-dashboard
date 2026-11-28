@@ -19,6 +19,33 @@ Google Business Profile stats for all FREITTY locations, refreshed automatically
   4. The workflow commits the change, and Vercel redeploys automatically.
 - **Trailing zeros**: Google returns zeros for days it hasn't reported yet, usually the last 2–3 days. The dashboard ends the data on the last day with any views, so those zeros never read as a drop.
 
+## What's new (Nov 28): filters, health, export, digest
+
+- **Hub filter on every tab**: pick hubs one by one, or by group: type (FREITTY or partner), region, maturity, Google Ads. The choice is remembered per browser.
+- **Compare with**: the previous period of equal length, or the same days a year earlier (52 weeks, so weekdays line up).
+- **Overview**: US map, trends grid (small multiples) and ramp-up curves of new hubs. Hub launches and events from `site/events.json` show as ◆ marks on the monthly charts.
+- **Hub page**: compare against another hub or the selection average. Posts are marked on the weekly chart. Facts from ClickUp: operator, CallRail numbers, links.
+- **Відгуки**: reply rate and median reply time per hub against a 2-day target, review topics (negative vs positive mentions) and the rating trend.
+- **Публікації**: posting frequency vs interaction rate, posts rejected by Google, and the share of mass duplicates.
+- **Профілі**: a 17-point checklist per hub. It draws on Business Information API facts, photos, posts and reviews, and checks that the profile phone is the ClickUp CallRail number and that the website points to the hub's freitty.com page.
+- **Експорт**: any dataset as Excel, CSV (`;` for Excel in the Ukrainian locale) or JSON, scoped by the hub filter and period, or every dataset in one Excel file.
+- **Довідка** (`#help`): what each metric means and how comparisons are calculated.
+
+### Hub facts from ClickUp
+
+`locations.yaml` holds per-hub facts copied from the ClickUp list «Locations Directory» (901523229900): type, operator, CallRail numbers for Maps and Maps Ads, Maps, website and review links, coordinates, Google Ads status. Ask Claude to re-sync them when that list changes.
+
+### Telegram digest (optional)
+
+`digest.py` runs after each daily pull and sends the signals from «Що потребує уваги» to Telegram. To turn it on:
+
+1. Create a bot with @BotFather and copy its token.
+2. Add the bot to the chat and get the chat id.
+3. Add the repo secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+4. Optionally add the variable `DASHBOARD_URL`, so the digest includes a link.
+
+Until the secrets exist, the step only prints the digest and never fails the run. Run `python digest.py --dry-run` to preview it.
+
 ## One-time setup
 
 1. **GitHub secret `GBP_TOKEN_JSON`**: go to repo → Settings → Secrets and variables → Actions → New repository secret. Paste the full contents of `token.json` (from the local GBP folder). This is the OAuth token of the Google account that manages the GBP locations.

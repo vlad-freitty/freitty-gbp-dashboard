@@ -87,7 +87,7 @@
       const H = opts.height || 260, fmt = opts.fmt || compact;
       const { svg, w } = mount(container, H);
       svg.setAttribute("aria-label", opts.ariaLabel || "");
-      const m = { t: 8, r: 8, b: 28, l: 44 };
+      const m = { t: 8, r: 8, b: opts.marks && opts.marks.length ? 44 : 28, l: 44 };
       const n = opts.categories.length;
       const totals = opts.categories.map((_, i) => opts.series.reduce((s, se) => s + (se.values[i] || 0), 0));
       const paceTot = opts.partial ? opts.partial.total : 0;
@@ -127,6 +127,7 @@
         hit.addEventListener("mouseleave", hideTip);
         if (opts.onClick) hit.addEventListener("click", () => opts.onClick(i));
       });
+      drawMarks(svg, opts.marks, i => m.l + band * i + band / 2, m.t + ih);
     });
   }
 
@@ -137,7 +138,7 @@
       const H = opts.height || 260, fmt = opts.fmt || compact;
       const { svg, w } = mount(container, H);
       svg.setAttribute("aria-label", opts.ariaLabel || "");
-      const m = { t: 12, r: 16, b: 28, l: 44 };
+      const m = { t: 12, r: 16, b: opts.marks && opts.marks.length ? 44 : 28, l: 44 };
       const n = opts.labels.length;
       const all = opts.series.flatMap(s => s.values).concat(opts.band ? opts.band.hi : []).filter(v => v != null && Number.isFinite(v));
       const max = niceMax(Math.max(1, ...all));
@@ -191,6 +192,7 @@
         showTip(e, tipRows(opts.tipTitle ? opts.tipTitle(i) : opts.labels[i], rows));
       });
       hit.addEventListener("mouseleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); });
+      drawMarks(svg, opts.marks, x, m.t + ih);
     });
   }
 
@@ -316,5 +318,110 @@
     });
   }
 
-  window.Charts = { columns, line, scatter, hbars, segRows, segmented, spark, showTip, hideTip, tipRows, compact, esc, color };
+  // ---------- event marks along the x axis (shared by columns / line) ----------
+  // marks: [{i, label, lines:[...]}] -> small diamonds under the baseline with a tooltip
+  function drawMarks(svg, marks, xOf, yBase, title) {
+    (marks || []).forEach(mk => {
+      const x = xOf(mk.i), y = yBase + 2;
+      el("line", { x1: x, x2: x, y1: 8, y2: yBase, stroke: css("--axis"), "stroke-width": 1, "stroke-dasharray": "2 3", opacity: 0.8 }, svg);
+      const d = el("path", { d: `M${x},${y} l5,5 l-5,5 l-5,-5 z`, fill: color(mk.color || "--s5"), stroke: css("--surface"), "stroke-width": 1.5, style: "cursor:default" }, svg);
+      const hit = el("rect", { x: x - 8, y: y - 2, width: 16, height: 16, fill: "transparent" }, svg);
+      [d, hit].forEach(n => {
+        n.addEventListener("mousemove", e => showTip(e, `<div class="tt">${esc(mk.label)}</div>` + (mk.lines || []).map(t => `<div class="tr"><span>${esc(t)}</span></div>`).join("")));
+        n.addEventListener("mouseleave", hideTip);
+      });
+    });
+  }
+
+  // ---------- many lines, one highlighted (cohort / ramp-up curves) ----------
+  // opts: {labels, series:[{key,name,values}], median:[...], fmt, height, xTitle, onClick(key)}
+  function multiLine(container, opts) {
+    responsive(container, () => {
+      const H = opts.height || 300, fmt = opts.fmt || compact;
+      const { svg, w } = mount(container, H);
+      svg.setAttribute("aria-label", opts.ariaLabel || "");
+      const m = { t: 12, r: 96, b: 40, l: 44 };
+      const n = opts.labels.length;
+      const all = opts.series.flatMap(s => s.values).concat(opts.median || []).filter(v => v != null && Number.isFinite(v));
+      const max = niceMax(Math.max(1, ...all));
+      const iw = w - m.l - m.r, ih = H - m.t - m.b;
+      const x = i => m.l + (n <= 1 ? iw / 2 : (iw * i) / (n - 1)), y = v => m.t + ih - (v / max) * ih;
+      ticks(max).forEach(tv => {
+        el("line", { x1: m.l, x2: w - m.r, y1: y(tv), y2: y(tv), class: tv === 0 ? "baseline" : "gridline" }, svg);
+        el("text", { x: m.l - 8, y: y(tv) + 4, "text-anchor": "end" }, svg).textContent = compact(tv);
+      });
+      const every = Math.ceil(n / Math.max(1, Math.floor(iw / 48)));
+      opts.labels.forEach((l, i) => { if (i % every === 0 || i === n - 1) el("text", { x: x(i), y: m.t + ih + 18, "text-anchor": "middle" }, svg).textContent = l; });
+      if (opts.xTitle) el("text", { x: m.l + iw / 2, y: H - 4, "text-anchor": "middle" }, svg).textContent = opts.xTitle;
+      const path = vals => { let d = "", pen = false; vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i)},${y(v)}`; pen = true; }); return d; };
+      const lines = opts.series.map(s => ({ s, p: el("path", { d: path(s.values), fill: "none", stroke: css("--neutral-series"), "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round", opacity: 0.7 }, svg) }));
+      if (opts.median) {
+        el("path", { d: path(opts.median), fill: "none", stroke: css("--accent"), "stroke-width": 2.5, "stroke-dasharray": "6 4", "stroke-linecap": "round" }, svg);
+        const li = opts.median.map((v, i) => (v != null ? i : -1)).filter(i => i >= 0).pop();
+        if (li != null) el("text", { x: x(li) + 8, y: y(opts.median[li]) + 4, style: "fill:var(--accent);font-weight:600" }, svg).textContent = "Медіана";
+      }
+      const hiPath = el("path", { fill: "none", stroke: css("--s2"), "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round", visibility: "hidden" }, svg);
+      const hiLab = el("text", { style: "fill:var(--text);font-weight:600", visibility: "hidden" }, svg);
+      const dot = el("circle", { r: 4, fill: css("--s2"), stroke: css("--surface"), "stroke-width": 2, visibility: "hidden" }, svg);
+      const hit = el("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent", style: opts.onClick ? "cursor:pointer" : null }, svg);
+      let current = null;
+      hit.addEventListener("mousemove", e => {
+        const r = svg.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * w, py = ((e.clientY - r.top) / r.height) * H;
+        const i = Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / iw) * (n - 1))));
+        let best = null, bd = 1e9;
+        opts.series.forEach(s => { const v = s.values[i]; if (v == null) return; const d = Math.abs(y(v) - py); if (d < bd) { bd = d; best = s; } });
+        if (!best) return;
+        current = best;
+        hiPath.setAttribute("d", path(best.values)); hiPath.setAttribute("visibility", "visible");
+        const li = best.values.map((v, k) => (v != null ? k : -1)).filter(k => k >= 0).pop();
+        hiLab.textContent = best.name; hiLab.setAttribute("x", x(li) + 8); hiLab.setAttribute("y", y(best.values[li]) + 4); hiLab.setAttribute("visibility", "visible");
+        dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(best.values[i])); dot.setAttribute("visibility", "visible");
+        const rows = [{ label: best.name, value: fmt(best.values[i]), color: "--s2" }];
+        if (opts.median && opts.median[i] != null) rows.push({ label: "Медіана", value: fmt(opts.median[i]), color: "--accent" });
+        showTip(e, tipRows(opts.labels[i], rows));
+      });
+      hit.addEventListener("mouseleave", () => { hideTip(); [hiPath, hiLab, dot].forEach(nd => nd.setAttribute("visibility", "hidden")); current = null; });
+      if (opts.onClick) hit.addEventListener("click", () => { if (current) opts.onClick(current.key); });
+    });
+  }
+
+  // ---------- US map with bubbles (libraries loaded on first use) ----------
+  let geoReady = null;
+  function loadScript(src) { return new Promise((ok, bad) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => bad(new Error("не завантажився " + src)); document.head.appendChild(s); }); }
+  function loadGeo() {
+    if (!geoReady) geoReady = (async () => {
+      await loadScript("https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js");
+      await loadScript("https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js");
+      await loadScript("https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js");
+      const topo = await fetch("https://cdn.jsdelivr.net/npm/us-atlas@3.0.1/states-10m.json").then(r => r.json());
+      return { states: window.topojson.feature(topo, topo.objects.states), mesh: window.topojson.mesh(topo, topo.objects.states, (a, b) => a !== b) };
+    })();
+    return geoReady;
+  }
+  // opts: {points:[{lat,lng,size,color,label,key,tip}], onClick}
+  async function usMap(container, opts) {
+    container.innerHTML = `<div class="sk" style="height:${opts.height || 420}px"></div>`;
+    let geo;
+    try { geo = await loadGeo(); } catch (e) { container.innerHTML = `<div class="empty"><i class="ph ph-map-trifold"></i><span class="body-6">Карта не завантажилась: ${esc(e.message)}</span></div>`; return; }
+    responsive(container, () => {
+      const H = opts.height || 420;
+      const { svg, w } = mount(container, H);
+      svg.setAttribute("aria-label", opts.ariaLabel || "Карта хабів");
+      const proj = window.d3.geoAlbersUsa().fitExtent([[8, 8], [w - 8, H - 8]], geo.states);
+      const path = window.d3.geoPath(proj);
+      el("path", { d: path(geo.states), fill: css("--surface-2"), stroke: "none" }, svg);
+      el("path", { d: path(geo.mesh), fill: "none", stroke: css("--border-strong"), "stroke-width": 0.75 }, svg);
+      const sMax = Math.max(1, ...opts.points.map(p => p.size || 0));
+      opts.points.slice().sort((a, b) => (b.size || 0) - (a.size || 0)).forEach(p => {
+        const xy = proj([p.lng, p.lat]); if (!xy) return;
+        const r = 5 + 20 * Math.sqrt((p.size || 0) / sMax);
+        const c = el("circle", { cx: xy[0], cy: xy[1], r, fill: color(p.color || "--s1"), "fill-opacity": 0.85, stroke: css("--surface"), "stroke-width": 2, style: opts.onClick ? "cursor:pointer" : null }, svg);
+        c.addEventListener("mousemove", e => showTip(e, p.tip));
+        c.addEventListener("mouseleave", hideTip);
+        if (opts.onClick) c.addEventListener("click", () => { hideTip(); opts.onClick(p); });
+      });
+    });
+  }
+
+  window.Charts = { columns, line, scatter, hbars, segRows, segmented, spark, multiLine, usMap, drawMarks, showTip, hideTip, tipRows, compact, esc, color };
 })();

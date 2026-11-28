@@ -28,111 +28,430 @@ mode: include
 #   3. Run pull_gbp.bat — the new location is picked up automatically and
 #      backfilled within `lookback_days` window. For full history of a
 #      newly-added location, run `backfill.bat`.
+# Per-hub facts below `address` come from the ClickUp «Locations Directory» list
+# (901523229900): type FREITTY / Complimentary, operator, CallRail numbers, links, coordinates.
+# Ask Claude to re-sync them when that list changes.
 manual_locations:
   - name: "Alsip, IL"
     location_id: "13219338884844666556"
     account_id: "103892325125293989241"
     address: "3600 W 127th St unit b, Alsip, IL 60803"
+    clickup: "86c9pnhf6"
+    type: "Complimentary"
+    operator: "4D Trucking"
+    maps_callrail: "+1 312 313 4070"
+    ads_callrail: "+1 312 553 5164"
+    maps_url: "https://maps.app.goo.gl/21FP56tV7F13nQGj8"
+    page: "https://freitty.com/locations/alsip"
+    review_url: "https://g.page/r/Cdz3-ItzE8G_EAE/review"
+    lat: 41.662301
+    lng: -87.7127155
+    verified: true
+    google_ads: false
+    ads_group: "Not Active"
   - name: "Arlington, TX"
     location_id: "7058245675098208772"
     account_id: "103892325125293989241"
     address: "3001 E Arkansas Ln, Arlington, TX 76010"
+    clickup: "86c9pnhd8"
+    status: "inactive"
+    type: "Complimentary"
+    operator: "ACE Storage Solution LLC"
+    maps_callrail: "+1 817 623 4461"
+    ads_callrail: "+1 817 523 6211"
+    maps_url: "https://maps.app.goo.gl/ZNCZ1iBJ96v93gz16"
+    page: "https://freitty.com/locations/arlington"
+    review_url: "https://g.page/r/CTC69-5b8qOIEAE/review"
+    lat: 32.7068142
+    lng: -97.0564964
+    verified: true
+    google_ads: false
+    ads_group: "Unconfirmed"
   - name: "Chicago O'Hare, IL"
     location_id: "646225786568580196"
     account_id: "103892325125293989241"
     address: "840 Dillon Dr unit b, Wood Dale, IL 60191"
+    clickup: "86c9pnh9r"
+    type: "Complimentary"
+    operator: "Fortune Carriers Inc"
+    maps_callrail: "+1 312 374 6705"
+    ads_callrail: "+1 312 470 6924"
+    maps_url: "https://maps.app.goo.gl/bxfGG1MSY2tnfFGQ8"
+    page: "https://freitty.com/locations/ohare"
+    review_url: "https://g.page/r/Cfq0fLt9xj-VEAE/review"
+    lat: 41.9799905
+    lng: -87.967645
+    verified: true
+    google_ads: true
+    ads_group: "FOF"
   - name: "Columbus, OH"
     location_id: "14321646971697566776"
     account_id: "109080797787078973292"
     address: "3616 Fisher Rd, Columbus, OH 43228"
+    clickup: "86c9pnf9q"
+    type: "FREITTY"
+    operator: "Green Line Logistics"
+    maps_callrail: "+1 312 820 9517"
+    ads_callrail: "+1 312 654 6763"
+    maps_url: "https://maps.app.goo.gl/L392vNiXzvJyzUWW6"
+    page: "https://freitty.com/locations/columbus"
+    review_url: "https://g.page/r/CR4e9qRoMj07EAE/review"
+    lat: 39.9681055
+    lng: -83.1002589
+    verified: true
+    google_ads: true
   - name: "Dallas, TX"
     location_id: "4298543600055339260"
     account_id: "103892325125293989241"
     address: "1602 Terre Colony Ct, Dallas, TX 75212"
+    clickup: "86cb82kgf"
+    type: "Complimentary"
+    operator: "GOLD3PL"
+    maps_callrail: "+1 469 717 4482"
+    ads_callrail: "+1 469 521 1502"
+    maps_url: "https://maps.app.goo.gl/EM4MawEvPwjLbSnf9"
+    page: "https://freitty.com/locations/dallas"
+    review_url: "https://g.page/r/CV5mrsmYZP4qECE/review"
+    lat: 32.7731152
+    lng: -96.8670841
+    verified: true
+    google_ads: false
   - name: "Decatur, GA"
     location_id: "1388493550373424317"
     account_id: "103892325125293989241"
     address: "2555 Lantrac Ct unit b, Decatur, GA 30035"
+    clickup: "86ca010zh"
+    type: "Complimentary"
+    operator: "4D Trucking"
+    maps_callrail: "+1 404 476 8840"
+    ads_callrail: "+1 404 476 7518"
+    maps_url: "https://maps.app.goo.gl/qSTyTDuUb6uKJo1F6"
+    review_url: "https://g.page/r/CVEL81DkO3xmECE/review"
+    lat: 33.7115321
+    lng: -84.1764008
+    verified: true
+    google_ads: false
+    ads_group: "Not Active"
   - name: "Denver, CO"
     location_id: "6965163960831167337"
     account_id: "109080797787078973292"
     address: "5205 Monroe St, Denver, CO 80216"
+    clickup: "86c9pnfa4"
+    type: "FREITTY"
+    operator: "Green Line Logistics"
+    maps_callrail: "+1 312 756 0224"
+    ads_callrail: "+1 312 242 1707"
+    maps_url: "https://maps.app.goo.gl/Aiaao53NK1JWQPDQ8"
+    page: "https://freitty.com/locations/denver"
+    review_url: "https://g.page/r/CaRkc3x3q4_mEAE/review"
+    lat: 39.7915129
+    lng: -104.9455289
+    verified: true
+    google_ads: true
   - name: "Detroit, MI"
     location_id: "5900347818397181951"
     account_id: "103892325125293989241"
     address: "13400 Girardin St, Unit B, Hamtramck, MI 48212"
+    clickup: "86c9pnh05"
+    type: "Complimentary"
+    operator: "PM Cross Dock Detroit"
+    maps_callrail: "+1 313 723 0710"
+    ads_callrail: "+1 312 874 6226"
+    maps_url: "https://maps.app.goo.gl/5VFJJuqCzJ3vtYBm8"
+    page: "https://freitty.com/locations/detroit"
+    review_url: "https://g.page/r/CXN92_yLJz-0EAE/review"
+    lat: 42.4170205
+    lng: -83.0349836
+    verified: true
+    google_ads: true
+    ads_group: "LBD"
   - name: "East Brunswick, NJ"
     location_id: "543121955724926954"
     account_id: "103892325125293989241"
     address: "25a Cotters Ln unit b, East Brunswick, NJ 08816"
+    clickup: "86c9pnh1p"
+    type: "Complimentary"
+    operator: "RapidShips"
+    maps_callrail: "+1 219 392 9711"
+    ads_callrail: "+1 732 783 5323"
+    maps_url: "https://maps.app.goo.gl/LgCzRTWKdX7wDXqG9"
+    page: "https://freitty.com/locations/east-brunswick"
+    review_url: "https://g.page/r/CcQPcuacICZoEAE/review"
+    lat: 40.4496003
+    lng: -74.417445
+    verified: true
+    google_ads: true
+    ads_group: "LBD"
   - name: "Fletcher, NC"
     location_id: "1865553024903591221"
     account_id: "103892325125293989241"
     address: "295 Rutledge Rd, Fletcher, NC 28732"
+    clickup: "86c9pnh4z"
+    type: "Complimentary"
+    operator: "FleetPro Leasing Inc"
+    maps_callrail: "+1 219 587 6687"
+    ads_callrail: "+1 828 408 0826"
+    maps_url: "https://maps.app.goo.gl/7wQi4wMNosKc6c2FA"
+    page: "https://freitty.com/locations/fletcher"
+    review_url: "https://g.page/r/CReVVxTDKcGfEAE/review"
+    lat: 35.4468608
+    lng: -82.5270361
+    verified: true
+    google_ads: true
+    ads_group: "FOF"
   - name: "Flowery Branch, GA"
     location_id: "14997082747530511135"
     account_id: "103892325125293989241"
     address: "4350 Avery Dr unit b, Flowery Branch, GA 30542"
+    clickup: "86cb82qwb"
+    type: "Complimentary"
+    operator: "GO Solutions, LLC"
+    maps_callrail: "+1 678 671 5467"
+    ads_callrail: "+1 678 626 2547"
+    maps_url: "https://maps.app.goo.gl/dp6dhZaLvQZsW3ut7"
+    page: "https://freitty.com/locations/flowerybranch"
+    review_url: "https://g.page/r/CdV71oXeriq0ECE/review"
+    lat: 34.2012829
+    lng: -83.899613
+    verified: true
+    google_ads: false
   - name: "Fontana, CA"
     location_id: "6169802896456559072"
     account_id: "103892325125293989241"
     address: "10777 Commerce Way, Fontana, CA 92337"
+    clickup: "86c9pnh70"
+    type: "Complimentary"
+    operator: "FleetPro Leasing Inc"
+    maps_callrail: "+1 510 576 5510"
+    ads_callrail: "+1 909 639 5493"
+    maps_url: "https://maps.app.goo.gl/GwNph6nntvpFEcnL8"
+    page: "https://freitty.com/locations/fontana"
+    review_url: "https://g.page/r/CfmUpxPeJtW3EAE/review"
+    lat: 34.0576993
+    lng: -117.5126703
+    verified: true
+    google_ads: true
+    ads_group: "FOF"
   - name: "Fremont, CA"
     location_id: "13219754795275294096"
     account_id: "103892325125293989241"
     address: "44137 Fremont Blvd, Fremont, CA 94538"
+    clickup: "86c9pnh8k"
+    type: "Complimentary"
+    operator: "Dhana Logistics Inc"
+    maps_callrail: "+1 510 674 0962"
+    ads_callrail: "+1 510 984 9410"
+    maps_url: "https://maps.app.goo.gl/S8QKjWk8QVySvdTa7"
+    page: "https://freitty.com/locations/fremont"
+    review_url: "https://g.page/r/Cf080lgKvE_UEAE/review"
+    lat: 37.5074562
+    lng: -121.9504218
+    verified: true
+    google_ads: true
+    ads_group: "Unconfirmed"
   - name: "Greensboro, NC"
     location_id: "8799262607213358186"
     account_id: "103892325125293989241"
     address: "150 Blue Bell Rd unit b, Greensboro, NC 27406"
+    clickup: "86ca3wv05"
+    type: "Complimentary"
+    operator: "FleetPro Leasing Inc"
+    maps_callrail: "+1 336 814 9981"
+    ads_callrail: "+1 336 729 0952"
+    maps_url: "https://maps.app.goo.gl/xJKaGJcG1ipjbkgS9"
+    page: "https://freitty.com/locations/greensboro"
+    review_url: "https://g.page/r/CdOlbRKXtlduEAE/review"
+    lat: 36.0270257
+    lng: -79.7872892
+    verified: true
+    google_ads: true
+    ads_group: "HG"
   - name: "Greenville, SC"
     location_id: "5256669324741647146"
     account_id: "109080797787078973292"
     address: "710 Mauldin Rd, Greenville, SC 29607"
+    clickup: "86c9pnfah"
+    type: "FREITTY"
+    operator: "Green Line Logistics"
+    maps_callrail: "+1 312 878 3363"
+    ads_callrail: "+1 773 309 6208"
+    maps_url: "https://maps.app.goo.gl/s64gZRMcMN9J22cx7"
+    page: "https://freitty.com/locations/greenville"
+    review_url: "https://g.page/r/CQOpytLyvSwdEAE/review"
+    lat: 34.7915605
+    lng: -82.3529153
+    verified: true
+    google_ads: true
   - name: "Houston, TX"
     location_id: "4441089233447119131"
     account_id: "103892325125293989241"
     address: "1211 Rankin Rd unit b, Houston, TX 77073"
+    clickup: "86c9r232x"
+    type: "Complimentary"
+    operator: "4D Trucking"
+    maps_callrail: "+1 713 528 8073"
+    ads_callrail: "+1 713 804 8869"
+    maps_url: "https://maps.app.goo.gl/Bk8ox6Z3h5AKoqcY6"
+    review_url: "https://g.page/r/CWR2yKuduzpFECE/review"
+    lat: 29.9693911
+    lng: -95.3874082
+    verified: true
+    google_ads: false
+    ads_group: "Not Active"
   - name: "Huntley, IL"
     location_id: "1767456036490782114"
     account_id: "103892325125293989241"
     address: "14351 Weber Dr unit b, Huntley, IL 60142"
+    clickup: "86ca3x1dn"
+    type: "Complimentary"
+    operator: "FleetPro Leasing Inc"
+    maps_callrail: "+1 847 750 3249"
+    ads_callrail: "+1 847 562 5924"
+    maps_url: "https://maps.app.goo.gl/9iwVpEC9YgeEdMuWA"
+    page: "https://freitty.com/locations/huntley"
+    review_url: "https://g.page/r/CRP0xWn8Me-wEAE/review"
+    lat: 42.118999
+    lng: -88.4198852
+    verified: true
+    google_ads: true
+    ads_group: "HG"
   - name: "Long Island, NY"
     location_id: "18361429182998333264"
     account_id: "103892325125293989241"
     address: "140 S 4th St unit b, Bay Shore, NY 11706"
+    clickup: "86c9pnhb6"
+    type: "Complimentary"
+    operator: "MO Trucking Inc"
+    maps_callrail: "+1 631 791 6846"
+    ads_callrail: "+1 631 859 7104"
+    maps_url: "https://maps.app.goo.gl/TsGXnsDmeSvGx1du7"
+    page: "https://freitty.com/locations/longisland"
+    review_url: "https://g.page/r/CbH-IYEfK4aREAE/review"
+    lat: 40.7622905
+    lng: -73.2884735
+    verified: true
+    google_ads: true
+    ads_group: "LBD"
   - name: "Main (Westmont, IL)"
     location_id: "744438919849250113"
     account_id: "103892325125293989241"
     address: "210 Quail Ridge Dr, Westmont, IL 60559"
+    clickup: "123ztrct1r3"
+    type: "FREITTY"
+    operator: "FREITTY"
+    review_url: "https://g.page/r/CUlS8OYa_bMoEAE/review"
   - name: "Markham, IL"
     location_id: "1580819533239928301"
     account_id: "109080797787078973292"
     address: "2216 W 167th St, Markham, IL 60428"
+    clickup: "86c9pnf90"
+    type: "FREITTY"
+    operator: "Green Line Logistics"
+    maps_callrail: "+1 312 910 8011"
+    ads_callrail: "+1 312 471 9969"
+    maps_url: "https://maps.app.goo.gl/mAudTtwf7bSmbcW29"
+    page: "https://freitty.com/locations/markham"
+    review_url: "https://g.page/r/CXM3dp-XEggKEAE/review"
+    lat: 41.5889861
+    lng: -87.6709966
+    verified: true
+    google_ads: true
   - name: "Memphis, TN"
     location_id: "15764160139530255682"
     account_id: "103892325125293989241"
     address: "4179 Senator St, Memphis, TN 38118"
+    clickup: "86cb82txx"
+    type: "Complimentary"
+    operator: "Arnett Logistics Group LLC"
+    maps_callrail: "+1 662 729 6556"
+    ads_callrail: "+1 662 672 6186"
+    maps_url: "https://maps.app.goo.gl/hEvkcrbH6yZmxn627"
+    page: "https://freitty.com/locations/memphis"
+    review_url: "https://g.page/r/CZCsOnET_74hEAE/review"
+    lat: 35.0343757
+    lng: -89.9351373
+    verified: true
+    google_ads: false
   - name: "Portland, OR"
     location_id: "13713470141000804210"
     account_id: "103892325125293989241"
     address: "110 N Marine Dr, Portland, OR 97217"
+    clickup: "86cb82ve3"
+    type: "Complimentary"
+    operator: "IPA Warehouse"
+    maps_callrail: "+1 503 221 8236"
+    ads_callrail: "+1 503 496 7656"
+    maps_url: "https://maps.app.goo.gl/taJG7AxuLpsX5t6R8"
+    page: "https://freitty.com/locations/portland"
+    review_url: "https://g.page/r/CQa3VQ7o6zUSECE/review"
+    lat: 45.60108
+    lng: -122.6674
+    verified: true
+    google_ads: false
   - name: "Reno, NV"
     location_id: "11381784620243030102"
     account_id: "109080797787078973292"
     address: "550 Overmyer Rd, Sparks, NV 89431"
+    clickup: "86c9pnfb2"
+    type: "FREITTY"
+    operator: "Green Line Logistics"
+    maps_callrail: "+1 312 548 7671"
+    ads_callrail: "+1 773 839 2897"
+    maps_url: "https://maps.app.goo.gl/rPKzhPYMK86qJGre9"
+    page: "https://freitty.com/locations/reno"
+    review_url: "https://g.page/r/CQvRma9txUDjEAE/review"
+    lat: 39.525622
+    lng: -119.7357317
+    verified: true
+    google_ads: true
   - name: "Riverside, CA"
     location_id: "3574043775779141461"
     account_id: "103892325125293989241"
     address: "5950 Wilderness Ave, Riverside, CA 92504"
+    clickup: "86cb82nvm"
+    type: "Complimentary"
+    operator: "International Link Logistics"
+    maps_callrail: "+1 213 877 4281"
+    ads_callrail: "+1 213 772 7858"
+    maps_url: "https://maps.app.goo.gl/ZKUbbWsismDPaado7"
+    page: "https://freitty.com/locations/riverside"
+    review_url: "https://g.page/r/CY8kVp9X4tijECE/review"
+    lat: 33.9619989
+    lng: -117.4464007
+    verified: true
+    google_ads: false
   - name: "San Bernardino, CA"
     location_id: "7065315684478035187"
     account_id: "109080797787078973292"
     address: "370 E Industrial Rd, San Bernardino, CA 92408"
+    clickup: "86c9pnfcn"
+    type: "FREITTY"
+    operator: "Green Line Logistics"
+    maps_callrail: "+1 312 467 7667"
+    ads_callrail: "+1 773 867 5215"
+    maps_url: "https://maps.app.goo.gl/wVtqSj2nzTCbWtw59"
+    page: "https://freitty.com/locations/san-bernardino"
+    review_url: "https://g.page/r/Cd-73zYoTAkDEAE/review"
+    lat: 34.0577201
+    lng: -117.2764686
+    verified: true
+    google_ads: true
   - name: "Stockton, CA"
     location_id: "8359299247178186565"
     account_id: "109080797787078973292"
     address: "375 W Hazelton Ave, Stockton, CA 95203"
+    clickup: "86c9pnfbu"
+    type: "FREITTY"
+    operator: "Green Line Logistics"
+    maps_callrail: "+1 312 757 7507"
+    ads_callrail: "+1 773 900 8768"
+    maps_url: "https://maps.app.goo.gl/tLgApS9Jr7C2iSb27"
+    page: "https://freitty.com/locations/stockton"
+    review_url: "https://g.page/r/CeGG1xVJ9I3xEAE/review"
+    lat: 37.9455839
+    lng: -121.2938781
+    verified: true
+    google_ads: true
 
 # =====================================================================
 # AUTO-MODE CACHE

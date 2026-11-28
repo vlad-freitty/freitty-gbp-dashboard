@@ -96,6 +96,8 @@ def cmd_import() -> None:
                :stars, :comment, :reviewer, :reply, :reply_time, :pulled_at)""", rev_rows)
     for li, (avg, total) in (revs.get("summary") or {}).items():
         conn.execute("INSERT INTO gbp_review_summary VALUES (?, ?, ?, ?)", (locs[int(li)]["id"], avg, total, stamp))
+    for li, prof in (data.get("profiles") or {}).items():
+        conn.execute("INSERT INTO gbp_profile VALUES (?, ?, ?)", (locs[int(li)]["id"], json.dumps(prof, ensure_ascii=False), stamp))
     conn.commit()
     conn.close()
     print(f"Imported {len(rows)} daily + {len(kw_rows)} keyword + {len(post_rows)} post + {len(rev_rows)} review rows into {DB_FILE.name}")
@@ -110,7 +112,8 @@ def _config_locations() -> dict[str, dict]:
     """id -> {name, address} from locations.yaml (display names win over DB history)."""
     import yaml
     cfg = yaml.safe_load((HERE / "locations.yaml").read_text(encoding="utf-8"))
-    return {str(l["location_id"]): {"name": l["name"], "address": l.get("address", "")}
+    skip = {"location_id", "account_id"}
+    return {str(l["location_id"]): {k: v for k, v in l.items() if k not in skip}
             for l in (cfg.get("manual_locations") or [])}
 
 
@@ -137,8 +140,7 @@ def cmd_export() -> None:
     conf = _config_locations()
     for l in locations:
         if l["id"] in conf:
-            l["name"] = conf[l["id"]]["name"]
-            l["address"] = conf[l["id"]]["address"]
+            l.update(conf[l["id"]])          # name, address + ClickUp facts (type, CallRail numbers, links…)
     locations.sort(key=lambda l: l["name"])
     loc_index = {l["id"]: i for i, l in enumerate(locations)}
 
@@ -175,6 +177,7 @@ def cmd_export() -> None:
             rev_rows.append([row[0], loc_index[row[1]], *row[2:]])
     rev_summary = {str(loc_index[lid]): [avg, total] for lid, avg, total in
                    cur.execute("SELECT location_id, avg_rating, total FROM gbp_review_summary") if lid in loc_index}
+    profiles = {str(loc_index[lid]): json.loads(d) for lid, d in cur.execute("SELECT location_id, data FROM gbp_profile") if lid in loc_index}
 
     run = cur.execute(
         "SELECT started_at, finished_at, status, note FROM pull_runs ORDER BY started_at DESC LIMIT 1"
@@ -206,7 +209,8 @@ def cmd_export() -> None:
     out.append("]},")
     out.append(f'"reviews":{{"cols":{j(REVIEW_COLS)},"summary":{j(rev_summary)},"rows":[')
     out.append(",\n".join(j(r) for r in rev_rows))
-    out.append("]}")
+    out.append("]},")
+    out.append(f'"profiles":{j(profiles)}')
     out.append("}")
     JSON_FILE.parent.mkdir(exist_ok=True)
     JSON_FILE.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")

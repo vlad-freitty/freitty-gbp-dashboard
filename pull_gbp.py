@@ -418,6 +418,51 @@ def db_replace_reviews(conn: sqlite3.Connection, location_id: str, location_name
     return len(reviews)
 
 
+PROFILE_MASK = "name,title,categories,regularHours,specialHours,profile,websiteUri,phoneNumbers,openInfo,metadata"
+
+
+def fetch_profile(creds, account_id: str, location_id: str) -> dict:
+    """Profile completeness facts for the health checklist (Business Information + v4 media)."""
+    info = http_get(creds, f"{BUSINESS_INFO_API_BASE}/locations/{location_id}", {"readMask": PROFILE_MASK})
+    cats = info.get("categories") or {}
+    hours = (info.get("regularHours") or {}).get("periods") or []
+    special = (info.get("specialHours") or {}).get("specialHourPeriods") or []
+    today = dt.date.today().isoformat()
+    future_special = [p for p in special if _gdate(p.get("startDate")) >= today]
+    meta = info.get("metadata") or {}
+    phones = info.get("phoneNumbers") or {}
+    media_total, last_photo, photos_90 = None, "", 0
+    if account_id:
+        try:
+            m = http_get(creds, f"{POSTS_API_BASE}/accounts/{account_id}/locations/{location_id}/media", {"pageSize": "100"})
+            media_total = m.get("totalMediaItemCount", len(m.get("mediaItems", [])))
+            times = sorted((x.get("createTime") or "" for x in m.get("mediaItems", [])), reverse=True)
+            last_photo = times[0] if times else ""
+            cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=90)).isoformat()
+            photos_90 = sum(1 for t in times if t >= cutoff)
+        except Exception as e:
+            log.warning("  media for %s failed: %s", location_id, e)
+    return {
+        "primary": (cats.get("primaryCategory") or {}).get("displayName", ""),
+        "additional": [c.get("displayName", "") for c in cats.get("additionalCategories") or []],
+        "desc_len": len((info.get("profile") or {}).get("description", "") or ""),
+        "hours_days": len({p.get("openDay") for p in hours}),
+        "special_future": len(future_special),
+        "website": info.get("websiteUri", ""),
+        "phone": phones.get("primaryPhone", ""),
+        "extra_phones": len(phones.get("additionalPhones") or []),
+        "open_status": (info.get("openInfo") or {}).get("status", ""),
+        "google_updated": bool(meta.get("hasGoogleUpdated")),
+        "pending_edits": bool(meta.get("hasPendingEdits")),
+        "maps_uri": meta.get("mapsUri", ""),
+        "review_uri": meta.get("newReviewUri", ""),
+        "place_id": meta.get("placeId", ""),
+        "media_total": media_total,
+        "last_photo": last_photo,
+        "photos_90d": photos_90,
+    }
+
+
 def db_replace_posts(conn: sqlite3.Connection, location_id: str, location_name: str,
                      posts: list[dict], pulled_at: str) -> int:
     """Posts are a current list, not history: replace this location's set."""
@@ -621,6 +666,12 @@ CREATE TABLE IF NOT EXISTS gbp_review_summary (
     location_id    TEXT    NOT NULL PRIMARY KEY,
     avg_rating     REAL,
     total          INTEGER,
+    pulled_at      TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS gbp_profile (
+    location_id    TEXT    NOT NULL PRIMARY KEY,
+    data           TEXT    NOT NULL,   -- compact JSON: categories, hours, description, website, media…
     pulled_at      TEXT    NOT NULL
 );
 
@@ -1149,6 +1200,27 @@ def cmd_pull(backfill: bool, days_override: int | None, export_only: bool,
             if pause_between > 0 and i < len(locations) - 1:
                 _time.sleep(pause_between)
         log.info("Phase 5 done: %d reviews", n_rev)
+
+    # =====================================================================
+    # PHASE 6 — profile facts for the health checklist
+    # =====================================================================
+    if bool(cfg.get("enable_profile", True)):
+        import json as _json
+        log.info("")
+        log.info("=== PHASE 6: profile facts ===")
+        for i, loc in enumerate(locations):
+            name, loc_id = loc["name"], str(loc["location_id"])
+            try:
+                prof = fetch_profile(creds, loc.get("account_id"), loc_id)
+                conn.execute("INSERT OR REPLACE INTO gbp_profile VALUES (?, ?, ?)", (loc_id, _json.dumps(prof, ensure_ascii=False), pulled_at))
+                conn.commit()
+                log.info("  [%d/%d] %-30s OK  %s, %s photos", i + 1, len(locations), name, prof["primary"], prof["media_total"])
+            except Exception as e:
+                log.error("  [%d/%d] %-30s profile error: %s", i + 1, len(locations), name, e)
+                all_failures.append(f"Phase6/{name}: {e}")
+            if pause_between > 0 and i < len(locations) - 1:
+                _time.sleep(pause_between)
+        log.info("Phase 6 done")
 
     # =====================================================================
     # CSV exports

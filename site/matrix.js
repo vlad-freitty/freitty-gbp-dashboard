@@ -131,9 +131,8 @@
     if (!M.locs) M.locs = new Set(G.D.locs.map(l => l.name));
     ["gran", "rows", "cell"].forEach(k => document.querySelectorAll(`#mx-${k} button`).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === M[k]))));
     $("mx-dow-metric").value = M.dowMetric; $("mx-dow-cell").value = M.dowCell;
-    renderChips();
     const { a, b } = G.UI.period;
-    const locs = G.D.locs.filter(l => M.locs.has(l.name));
+    const locs = G.L();
     const grid = $("mx-grid");
     if (!locs.length) { grid.innerHTML = `<div class="card">${G.empty("Оберіть хоча б один хаб.", "ph-map-pin")}</div>`; $("mx-dow").innerHTML = ""; return; }
     const granLabel = { day: "днів", week: "тижнів", month: "місяців" }[M.gran];

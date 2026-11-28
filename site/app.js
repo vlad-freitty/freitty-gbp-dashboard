@@ -40,9 +40,22 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
   };
 
+  // ---------- hub selection (global filter) ----------
+  UI.sel = new Set();
+  const L = () => D.locs.filter(l => UI.sel.has(l.id));
+  const inSel = id => UI.sel.has(id);
+  // dropdown of the selected hubs; keeps the chosen hub if it is still selected
+  function hubOptions(sel, state) {
+    const opts = `<option value="all">Усі обрані хаби</option>` + L().map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
+    if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; }
+    if (state.hub !== "all" && !inSel(state.hub)) state.hub = "all";
+    sel.value = state.hub;
+  }
+
   // ---------- data ----------
   async function load() {
-    const [res, lab] = await Promise.all([fetch("data.json", { cache: "no-store" }), fetch("intent_labels.json").catch(() => null)]);
+    const [res, lab, evr] = await Promise.all([fetch("data.json", { cache: "no-store" }), fetch("intent_labels.json").catch(() => null), fetch("events.json", { cache: "no-store" }).catch(() => null)]);
+    D.events = evr && evr.ok ? await evr.json().catch(() => []) : [];
     if (!res.ok) throw new Error(`data.json: HTTP ${res.status}`);
     const j = await res.json();
     const labels = lab && lab.ok ? await lab.json() : {};
@@ -58,7 +71,7 @@
       while (last > 0 && viewsOn(last) === 0) last--;
       D.reportedTo = D.end; D.n = last + 1; D.end = new Date(D.start.getTime() + last * DAY);
     }
-    D.locs = j.locations.map(l => ({ id: l.id, name: l.name, address: l.address || "" }));
+    D.locs = j.locations.map(l => ({ ...l, address: l.address || "" }));   // + ClickUp facts: type, operator, CallRail numbers, links
     D.byName = Object.fromEntries(D.locs.map(l => [l.name, l]));
     // prefix sums per location per metric key; cov = days with any data
     D.P = {}; D.first = {};
@@ -103,6 +116,8 @@
       x.replyTs = x.reply_time ? Date.parse(x.reply_time) : 0;
       return x;
     });
+    D.profiles = {};
+    for (const [li, prof] of Object.entries(j.profiles || {})) D.profiles[j.locations[+li].id] = prof;
     D.reviewSummary = {};
     for (const [li, [avg, total]] of Object.entries(rv.summary || {})) D.reviewSummary[j.locations[+li].id] = { avg, total };
     D.ready = true;
@@ -115,7 +130,7 @@
     let s = 0; for (const k of keys) s += P[k][b + 1] - P[k][a];
     return s;
   }
-  const sumAll = (keys, a, b, locs = D.locs) => locs.reduce((s, l) => s + sum(l.id, keys, a, b), 0);
+  const sumAll = (keys, a, b, locs = L()) => locs.reduce((s, l) => s + sum(l.id, keys, a, b), 0);
   const covDays = (locId, a, b) => { const P = D.P[locId]; a = Math.max(0, a); b = Math.min(D.n - 1, b); return b < a ? 0 : P.cov[b + 1] - P.cov[a]; };
   const dateAt = i => new Date(D.start.getTime() + i * DAY);
   const idxOf = d => Math.round((d - D.start) / DAY);
@@ -171,14 +186,21 @@
     f.min = t.min = iso(D.start); f.max = t.max = iso(D.end);
     f.value = iso(dateAt(UI.period.a)); t.value = iso(dateAt(UI.period.b));
     const len = UI.period.b - UI.period.a + 1;
-    $("period-note").textContent = `${fmtDate(dateAt(UI.period.a))} – ${fmtDate(dateAt(UI.period.b))} · ${len} дн. · порівняння з попередніми ${len} дн.`;
+    const [pa, pb] = prevRange();
+    $("period-note").textContent = `${fmtDate(dateAt(UI.period.a))} – ${fmtDate(dateAt(UI.period.b))} · ${len} дн. · база: ${pa >= 0 ? `${fmtDate(dateAt(pa))} – ${fmtDate(dateAt(pb))}` : "немає даних"}`;
+    document.querySelectorAll("#cmp-mode button").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.v === UI.cmp)));
   }
-  const prevRange = () => { const len = UI.period.b - UI.period.a + 1; return [UI.period.a - len, UI.period.a - 1]; };
+  // comparison base: the previous period of equal length, or the same days a year earlier (52 weeks, keeps weekdays)
+  const prevRange = () => {
+    if (UI.cmp === "yoy") return [UI.period.a - 364, UI.period.b - 364];
+    const len = UI.period.b - UI.period.a + 1; return [UI.period.a - len, UI.period.a - 1];
+  };
+  const cmpLabel = () => (UI.cmp === "yoy" ? "до того ж періоду торік" : "до попереднього періоду");
   // hubs with data through the whole previous period: the fair base for "vs previous period"
   function comparableLocs() {
     const [pa, pb] = prevRange(), len = pb - pa + 1;
     if (pa < 0) return [];
-    return D.locs.filter(l => D.first[l.id] <= pa + 3 && covDays(l.id, pa, pb) >= 0.9 * len);
+    return L().filter(l => D.first[l.id] <= pa + 3 && covDays(l.id, pa, pb) >= 0.9 * len);
   }
 
   // ---------- small UI helpers ----------
@@ -187,7 +209,7 @@
     const d = (cur - prev) / prev;
     const cls = Math.abs(d) < 0.005 ? "flat" : (d > 0) === goodUp ? "up" : "down";
     const icon = cls === "flat" ? "ph-minus" : d > 0 ? "ph-arrow-up-right" : "ph-arrow-down-right";
-    return `<span class="${cls}"><i class="ph ${icon}" aria-hidden="true"></i> ${fmtDelta(d)}</span><span>до попереднього періоду</span>`;
+    return `<span class="${cls}"><i class="ph ${icon}" aria-hidden="true"></i> ${fmtDelta(d)}</span><span>${cmpLabel()}</span>`;
   }
   function kpiTile({ label, value, delta, spark, icon }) {
     const id = "sp" + Math.random().toString(36).slice(2, 8);
@@ -232,13 +254,13 @@
   // ---------- keyword helpers ----------
   function kwPeriod(a, b, locId) {
     const yms = new Set(months(a, b).map(m => m.ym));
-    let rows = D.kw.filter(r => yms.has(r.ym) && (!locId || r.loc === locId));
+    let rows = D.kw.filter(r => yms.has(r.ym) && (locId ? r.loc === locId : inSel(r.loc)));
     let note = "";
     if (!rows.length) {
       // period inside a month Google hasn't reported keywords for yet: fall back to the latest month
       const latest = Math.max(...D.kw.filter(r => !locId || r.loc === locId).map(r => r.ym));
       if (Number.isFinite(latest)) {
-        rows = D.kw.filter(r => r.ym === latest && (!locId || r.loc === locId));
+        rows = D.kw.filter(r => r.ym === latest && (locId ? r.loc === locId : inSel(r.loc)));
         note = `Google ще не дав запити за обраний період; показано ${MON_FULL[latest % 12]} ${Math.floor(latest / 12)}.`;
       }
     }
@@ -258,7 +280,7 @@
   function computeSignals() {
     const e = D.n - 1, cA = e - 6, bA = e - 34, bB = e - 7;
     const out = [];
-    for (const l of D.locs) {
+    for (const l of L()) {
       const groups = [["views", VIEWS, "Перегляди"], ["calls", ["calls"], "Дзвінки"], ["web", ["web"], "Переходи на сайт"], ["dir", ["dir"], "Маршрути"]];
       const cd = covDays(l.id, cA, e), bd = covDays(l.id, bA, bB);
       if (!cd || !bd) continue;
@@ -278,7 +300,7 @@
     // new negative reviews (last 14 days), unanswered ones flagged hardest
     const since = Date.now() - 14 * DAY;
     for (const r of D.reviews || []) {
-      if (!(r.ts >= since) || !r.stars || r.stars > 3) continue;
+      if (!inSel(r.locId) || !(r.ts >= since) || !r.stars || r.stars > 3) continue;
       out.push({ sev: r.reply ? "down" : "crit", hub: r.hub, t: `Відгук ${r.stars}★${r.reply ? "" : ", без відповіді"}`, b: r.comment ? `«${r.comment.replace(/\s+/g, " ").slice(0, 110)}${r.comment.length > 110 ? "…" : ""}»` : "Оцінка без тексту.", link: `#reviews/${encodeURIComponent(r.hub)}`, pct: -1 });
     }
     const order = { crit: 0, down: 1, up: 2 };
@@ -299,13 +321,13 @@
     const inter = o => o.calls + o.dir + o.web;
     const rateCur = cur.views ? inter(cur) / cur.views : null;
     const rateCmp = cmpCur.views ? inter(cmpCur) / cmpCur.views : null, ratePrev = prev.views ? inter(prev) / prev.views : null;
-    const base = comp.length === D.locs.length ? "" : `<span>за ${comp.length} хабами з даними в обох періодах</span>`;
+    const base = comp.length === L().length ? "" : `<span>за ${comp.length} хабами з даними в обох періодах</span>`;
     const dl = (c, p) => (comp.length ? deltaHtml(c, p) + base : `<span class="flat">немає даних за попередній період</span>`);
     renderKpis($("ov-kpis"), [
-      { label: "Перегляди профілю", icon: "ph-eye", value: fmtInt(cur.views), delta: dl(cmpCur.views, prev.views), spark: weeklyValues(D.locs, VIEWS, a, b) },
-      { label: "Дзвінки", icon: "ph-phone", value: fmtInt(cur.calls), delta: dl(cmpCur.calls, prev.calls), spark: weeklyValues(D.locs, ["calls"], a, b) },
-      { label: "Маршрути", icon: "ph-navigation-arrow", value: fmtInt(cur.dir), delta: dl(cmpCur.dir, prev.dir), spark: weeklyValues(D.locs, ["dir"], a, b) },
-      { label: "Переходи на сайт", icon: "ph-globe", value: fmtInt(cur.web), delta: dl(cmpCur.web, prev.web), spark: weeklyValues(D.locs, ["web"], a, b) },
+      { label: "Перегляди профілю", icon: "ph-eye", value: fmtInt(cur.views), delta: dl(cmpCur.views, prev.views), spark: weeklyValues(L(), VIEWS, a, b) },
+      { label: "Дзвінки", icon: "ph-phone", value: fmtInt(cur.calls), delta: dl(cmpCur.calls, prev.calls), spark: weeklyValues(L(), ["calls"], a, b) },
+      { label: "Маршрути", icon: "ph-navigation-arrow", value: fmtInt(cur.dir), delta: dl(cmpCur.dir, prev.dir), spark: weeklyValues(L(), ["dir"], a, b) },
+      { label: "Переходи на сайт", icon: "ph-globe", value: fmtInt(cur.web), delta: dl(cmpCur.web, prev.web), spark: weeklyValues(L(), ["web"], a, b) },
       { label: "Коефіцієнт взаємодії", icon: "ph-hand-tap", value: fmtPct(rateCur), delta: ratePrev ? dl(rateCmp, ratePrev) : "" },
     ]);
 
@@ -322,16 +344,16 @@
     $("ov-signals").querySelectorAll(".signal").forEach(btn => btn.addEventListener("click", () => { location.hash = btn.dataset.link || hubLink(btn.dataset.hub); }));
 
     // monthly
-    const MS = monthlySeries(D.locs, a, b);
+    const MS = monthlySeries(L(), a, b);
     legend($("ov-monthly-legend"), ACTION_SERIES);
     C.columns($("ov-monthly"), {
-      categories: MS.ms.map(m => m.label), series: MS.series, partial: MS.partial, fmt: fmtInt,
+      categories: MS.ms.map(m => m.label), series: MS.series, partial: MS.partial, fmt: fmtInt, marks: monthMarks(MS.ms, L()),
       tipTitle: i => `${MON_FULL[MS.ms[i].m]} ${MS.ms[i].y}${MS.ms[i].days < MS.ms[i].dim && !MS.ms[i].partial ? ` (${MS.ms[i].days} дн. у періоді)` : ""}`,
       ariaLabel: "Дзвінки, маршрути й переходи на сайт за місяцями",
     });
 
     // calls by hub
-    const stats = D.locs.map(l => ({ l, ...hubStats(l.id, a, b) }));
+    const stats = L().map(l => ({ l, ...hubStats(l.id, a, b) }));
     const byCalls = stats.slice().sort((x, y) => y.calls - x.calls);
     C.hbars($("ov-calls"), {
       rows: byCalls.map(s => ({ label: s.l.name, value: s.calls, key: s.l.name })), fmt: fmtInt, valueLabel: "Дзвінки",
@@ -356,6 +378,20 @@
     });
 
     renderOverviewTable(stats);
+    window.Insights && window.Insights.render();
+  }
+
+  // launches (first day of activity inside our data) + hand-written events from site/events.json
+  function monthMarks(ms, locs) {
+    return ms.map((mo, i) => {
+      const lines = [];
+      locs.forEach(l => { const f = D.first[l.id]; if (f > 3 && f >= mo.a && f <= mo.b) lines.push(`Запуск: ${l.name}`); });
+      (D.events || []).forEach(ev => {
+        const t = idxOf(new Date(ev.date + "T00:00:00Z"));
+        if (t >= mo.a && t <= mo.b && (!ev.hub || locs.some(l => l.name === ev.hub))) lines.push(`${ev.hub ? ev.hub + ": " : ""}${ev.label}`);
+      });
+      return lines.length ? { i, label: `${MON_FULL[mo.m]} ${mo.y}`, lines } : null;
+    }).filter(Boolean);
   }
 
   function renderOverviewTable(stats) {
@@ -402,8 +438,17 @@
       sel.addEventListener("change", () => { location.hash = hubLink(sel.value); });
     }
     const loc = D.byName[UI.hub] || D.locs.find(l => l.name.startsWith("Stockton")) || D.locs[0];
+    const cs = $("hub-cmp");
+    if (!cs.options.length) {
+      cs.innerHTML = `<option value="none">Ні з чим</option><option value="avg">Середнє обраних хабів</option>` + D.locs.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
+      cs.addEventListener("change", () => renderHub());
+    }
     UI.hub = loc.name; sel.value = loc.name;
-    $("hub-address").textContent = loc.address;
+    const ph = n => (n ? `<a href="tel:${esc(n.replace(/[^+\d]/g, ""))}">${esc(n.replace(/^\+1 ?/, ""))}</a>` : "—");
+    const link = (u, icon, t) => (u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener"><i class="ph ${icon}" aria-hidden="true"></i>${t}</a>` : "");
+    $("hub-address").innerHTML = `${esc(loc.address)}${loc.operator ? ` · оператор ${esc(loc.operator)}` : ""} ${loc.type ? `<span class="badge ${loc.type === "FREITTY" ? "accent" : ""}">${loc.type === "FREITTY" ? "FREITTY" : "Партнерський"}</span>` : ""}${loc.status === "inactive" ? ` <span class="badge bad" title="Статус у ClickUp">неактивний у ClickUp</span>` : ""}`;
+    $("hub-facts").innerHTML = `<span class="caption-5 muted">CallRail, Карти: ${ph(loc.maps_callrail)} · реклама в Картах: ${ph(loc.ads_callrail)}${loc.google_ads ? ` · Google Ads запущено${loc.ads_group ? ` (${esc(loc.ads_group)})` : ""}` : ""}</span>
+      <span style="display:flex;gap:8px;flex-wrap:wrap">${link(loc.maps_url, "ph-map-trifold", "Карти")}${link(loc.page, "ph-globe", "Сторінка на сайті")}${link(loc.review_url, "ph-star", "Форма відгуку")}${loc.clickup ? link(`https://app.clickup.com/t/${loc.clickup}`, "ph-check-square", "ClickUp") : ""}</span>`;
     $("hub-to-fc").href = `#forecast/${encodeURIComponent(loc.name)}`;
     $("page-title").textContent = loc.name;
     const { a, b } = UI.period, [pa, pb] = prevRange();
@@ -424,7 +469,7 @@
     ]);
     const MS = monthlySeries([loc], a, b);
     legend($("hub-monthly-legend"), ACTION_SERIES);
-    C.columns($("hub-monthly"), { categories: MS.ms.map(m => m.label), series: MS.series, partial: MS.partial, fmt: fmtInt,
+    C.columns($("hub-monthly"), { categories: MS.ms.map(m => m.label), series: MS.series, partial: MS.partial, fmt: fmtInt, marks: monthMarks(MS.ms, [loc]),
       tipTitle: i => `${MON_FULL[MS.ms[i].m]} ${MS.ms[i].y}`, ariaLabel: `Активність ${loc.name} за місяцями` });
 
     const v = k => sum(loc.id, [k], a, b);
@@ -447,8 +492,23 @@
       { name: "Карти", color: "--s1", values: weeks.map(e => sum(loc.id, MAPS, e - 6, e)) },
       { name: "Пошук", color: "--s2", values: weeks.map(e => sum(loc.id, ["dsearch", "msearch"], e - 6, e)) },
     ];
+    // comparison line: another hub, or the average of the selected hubs
+    const cmp = $("hub-cmp").value;
+    if (cmp && cmp !== "none") {
+      const others = cmp === "avg" ? L().filter(l => l.id !== loc.id && covDays(l.id, a, b) > 0) : [D.locs.find(l => l.id === cmp)].filter(Boolean);
+      if (others.length) wSeries.push({ name: cmp === "avg" ? `Середнє ${others.length} обраних хабів` : others[0].name, color: "--neutral-series", dash: true,
+        values: weeks.map(e => others.reduce((t, o) => t + sum(o.id, VIEWS, e - 6, e), 0) / others.length) });
+      if (cmp !== "avg" || others.length) wSeries.splice(0, 2, { name: "Перегляди разом", color: "--s1", values: weeks.map(e => sum(loc.id, VIEWS, e - 6, e)) });
+    }
+    // posts published each week -> marks under the axis
+    const livePosts = D.posts.filter(x => x.locId === loc.id && x.state === "LIVE" && x.t);
+    const wMarks = weeks.map((e, i) => {
+      const t0 = dateAt(e - 6).getTime(), t1 = dateAt(e).getTime() + DAY, ps = livePosts.filter(x => x.t.getTime() >= t0 && x.t.getTime() < t1);
+      return ps.length ? { i, label: `${ps.length} публікац${ps.length === 1 ? "ія" : ps.length < 5 ? "ії" : "ій"}`, lines: ps.slice(0, 3).map(x => trim(x.summary, 60)) } : null;
+    }).filter(Boolean);
     legend($("hub-weekly-legend"), wSeries);
-    C.line($("hub-weekly"), { labels: weeks.map(e => fmtDay(dateAt(e - 6))), series: wSeries, fmt: fmtInt, height: 220,
+    $("hub-weekly-legend").insertAdjacentHTML("beforeend", wMarks.length ? `<span><span class="swatch" style="background:${C.color("--s5")};transform:rotate(45deg)"></span>Тиждень з публікаціями</span>` : "");
+    C.line($("hub-weekly"), { labels: weeks.map(e => fmtDay(dateAt(e - 6))), series: wSeries, fmt: fmtInt, height: 240, marks: wMarks,
       tipTitle: i => `${fmtDay(dateAt(weeks[i] - 6))} – ${fmtDay(dateAt(weeks[i]))}`, ariaLabel: "Перегляди профілю за тижнями" });
 
     // terms
@@ -492,7 +552,7 @@
   function renderSearch() {
     const { a, b } = UI.period;
     const all = kwPeriod(a, b).rows, mixAll = intentMix(all);
-    const perHub = D.locs.map(l => {
+    const perHub = L().map(l => {
       const rows = all.filter(r => r.loc === l.id), mix = intentMix(rows);
       return { l, rows, mix, latent: new Set(rows.filter(r => r.thr && r.grp === "buyer").map(r => r.kw)).size };
     });
@@ -532,8 +592,8 @@
 
     // filters
     const hs = $("se-hub"), is = $("se-intent");
-    if (!hs.options.length) {
-      hs.innerHTML = `<option value="all">Усі хаби</option>` + D.locs.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
+    hubOptions(hs, SE);
+    if (!is.options.length) {
       is.innerHTML = `<option value="all">Будь-який намір</option>` + window.Intent.CATS.map(c => `<option value="${c.key}">${esc(c.label)}</option>`).join("");
       hs.addEventListener("change", () => { SE.hub = hs.value; renderSearchTable(); });
       is.addEventListener("change", () => { SE.intent = is.value; renderSearchTable(); });
@@ -569,23 +629,31 @@
   function renderPosts() {
     const { a, b } = UI.period;
     const t0 = dateAt(a).getTime(), t1 = dateAt(b).getTime() + DAY;
-    const inPeriod = D.posts.filter(p => p.t && p.t.getTime() >= t0 && p.t.getTime() < t1);
-    const live = D.posts.filter(p => p.state === "LIVE" && p.t);
+    const posts = D.posts.filter(p => inSel(p.locId));
+    const inPeriod = posts.filter(p => p.t && p.t.getTime() >= t0 && p.t.getTime() < t1);
+    const live = posts.filter(p => p.state === "LIVE" && p.t);
     const now = Date.now();
-    const lastByHub = D.locs.map(l => {
+    const lastByHub = L().map(l => {
       const ps = live.filter(p => p.locId === l.id);
       const last = ps.reduce((m, p) => (p.t > m ? p.t : m), null);
       return { l, last, days: last ? Math.floor((now - last) / DAY) : null };
     });
     const stale = lastByHub.filter(h => h.days == null || h.days > 30).length;
-    const sched = D.posts.filter(p => p.state === "SCHEDULED").length;
-    const rejected = D.posts.filter(p => p.state === "REJECTED").length;
+    const sched = posts.filter(p => p.state === "SCHEDULED").length;
+    const rejected = posts.filter(p => p.state === "REJECTED").length;
     const pubPeriod = inPeriod.filter(p => p.state === "LIVE").length;
     renderKpis($("po-kpis"), [
       { label: "Опубліковано за період", icon: "ph-megaphone", value: fmtInt(pubPeriod), delta: `<span>на ${new Set(inPeriod.filter(p => p.state === "LIVE").map(p => p.locId)).size} профілях</span>` },
-      { label: "Профілів без дописів 30+ днів", icon: "ph-hourglass", value: fmtInt(stale), delta: `<span>з ${D.locs.length}</span>` },
+      { label: "Профілів без дописів 30+ днів", icon: "ph-hourglass", value: fmtInt(stale), delta: `<span>з ${L().length}</span>` },
       { label: "Заплановано", icon: "ph-calendar-check", value: fmtInt(sched), delta: `<span>ще не вийшли</span>` },
       { label: "Відхилено Google", icon: "ph-prohibit", value: fmtInt(rejected), delta: rejected ? `<span class="down">перевірте текст і медіа</span>` : `<span>немає</span>` },
+      (() => {
+        const byText = {}; inPeriod.forEach(p => { const k = trim(p.summary, 200).toLowerCase(); if (k) (byText[k] = byText[k] || new Set()).add(p.locId); });
+        const massTexts = new Set(Object.entries(byText).filter(([, set]) => set.size >= 5).map(([k]) => k));
+        const massPosts = inPeriod.filter(p => massTexts.has(trim(p.summary, 200).toLowerCase())).length;
+        const share = inPeriod.length ? massPosts / inPeriod.length : 0;
+        return { label: "Масові дублікати", icon: "ph-copy", value: fmtPct(share, 0), delta: share > 0.3 ? `<span class="down">той самий текст на 5+ профілях</span>` : `<span>того самого тексту на 5+ профілях</span>` };
+      })(),
     ]);
     const gaps = lastByHub.slice().sort((x, y) => (y.days ?? 1e9) - (x.days ?? 1e9));
     const maxGap = Math.max(30, ...gaps.map(g => g.days ?? 0));   // 30-day scale: a short pause stays a short bar
@@ -600,7 +668,7 @@
     const monday = new Date(today.getTime() - ((today.getUTCDay() + 6) % 7) * DAY);
     const weeks = []; for (let k = 11; k >= 0; k--) weeks.push(monday.getTime() - k * 7 * DAY);
     const cnt = (lid, w) => live.filter(p => p.locId === lid && p.t.getTime() >= w && p.t.getTime() < w + 7 * DAY).length;
-    const grid = D.locs.map(l => ({ l, c: weeks.map(w => cnt(l.id, w)) })).sort((x, y) => y.c.reduce((s, v) => s + v, 0) - x.c.reduce((s, v) => s + v, 0));
+    const grid = L().map(l => ({ l, c: weeks.map(w => cnt(l.id, w)) })).sort((x, y) => y.c.reduce((s, v) => s + v, 0) - x.c.reduce((s, v) => s + v, 0));
     const mx = Math.max(1, ...grid.flatMap(g => g.c));
     const seq = ["--seq-100", "--seq-200", "--seq-300", "--seq-400", "--seq-500", "--seq-600"];
     $("po-weeks").innerHTML = `<thead><tr><th></th>${weeks.map(w => `<th>${fmtDay(new Date(w))}</th>`).join("")}</tr></thead><tbody>` +
@@ -629,10 +697,36 @@
       dup.slice(0, 40).map(g => `<tr><td class="wrap" title="${esc(Array.from(g.hubs).join(", "))}">${esc(trim(g.text, 120))}<div class="sub">${esc(ctaLabel(g.cta))}</div></td><td class="num">${g.hubs.size}</td><td class="nowrap">${fmtDay(g.first)}${g.last - g.first > DAY ? ` – ${fmtDay(g.last)}` : ""}</td></tr>`).join("") + "</tbody>"
       : `<tbody><tr><td>${empty("Кожен допис обраного періоду унікальний.", "ph-check-circle")}</td></tr></tbody>`;
 
+    // frequency vs result: posts per 30 days against interaction rate, per hub
+    const len = b - a + 1;
+    const pts = L().map(l => {
+      const st = hubStats(l.id, a, b), n = inPeriod.filter(p => p.locId === l.id && p.state === "LIVE").length;
+      return { x: (n / len) * 30, y: st.rate, size: st.views, label: l.name, key: l.name, n, st };
+    }).filter(p => p.size > 0 && p.y != null);
+    if (pts.length >= 3) {
+      const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+      const mx = xs.reduce((t, v) => t + v, 0) / xs.length, my = ys.reduce((t, v) => t + v, 0) / ys.length;
+      const cov = xs.reduce((t, v, i) => t + (v - mx) * (ys[i] - my), 0), vx = xs.reduce((t, v) => t + (v - mx) ** 2, 0), vy = ys.reduce((t, v) => t + (v - my) ** 2, 0);
+      const r = vx && vy ? cov / Math.sqrt(vx * vy) : 0;
+      const strength = Math.abs(r) < 0.2 ? "зв’язку майже немає" : Math.abs(r) < 0.5 ? (r > 0 ? "слабкий прямий зв’язок" : "слабкий зворотний зв’язок") : (r > 0 ? "помітний прямий зв’язок" : "помітний зворотний зв’язок");
+      $("po-freq-note").textContent = `Кожна точка: хаб за обраний період. Кореляція ${r.toFixed(2).replace(".", ",")}: ${strength}. Це не доказ причини: на взаємодії впливає і ринок, і вік хабу.`;
+      C.scatter($("po-freq"), { points: pts, height: 300, xMin: 0, xMax: Math.max(1, Math.ceil(Math.max(...xs))),
+        xFmt: v => (Math.round(v * 10) / 10).toString().replace(".", ","), yFmt: v => Math.round(v * 100) + "%", xLabel: "Публікацій на 30 днів",
+        labelKeys: pts.slice().sort((p, q) => q.y - p.y).slice(0, 2).map(p => p.key),
+        tip: p => C.tipRows(p.label, [{ label: "Публікацій за період", value: fmtInt(p.n) }, { label: "На 30 днів", value: (Math.round(p.x * 10) / 10).toString().replace(".", ",") }, { label: "Коефіцієнт взаємодії", value: fmtPct(p.y) }, { label: "Перегляди", value: fmtInt(p.size) }]),
+        onClick: p => { location.hash = hubLink(p.key); }, ariaLabel: "Частота публікацій проти коефіцієнта взаємодії" });
+    } else $("po-freq").innerHTML = empty("Замало хабів для порівняння.");
+
+    // rejected by Google
+    const rej = posts.filter(p => p.state === "REJECTED").sort((x, y) => (y.t || 0) - (x.t || 0));
+    $("po-rejected").innerHTML = rej.length ? `<thead><tr><th>Дата</th><th>Хаб</th><th>Текст</th><th>Медіа</th></tr></thead><tbody>` +
+      rej.slice(0, 50).map(p => `<tr><td class="nowrap">${p.t ? fmtDate(p.t) : "—"}</td><td class="nowrap">${esc(p.hub)}</td><td class="wrap" title="${esc(p.summary)}">${esc(trim(p.summary, 160))}</td><td class="nowrap">${p.media_format ? mediaLabel(p.media_format) : "—"}</td></tr>`).join("") + "</tbody>"
+      : `<tbody><tr><td>${empty("Відхилених публікацій немає.", "ph-check-circle")}</td></tr></tbody>`;
+
     // filters + table
     const hs = $("po-hub"), ss = $("po-state");
-    if (!hs.options.length) {
-      hs.innerHTML = `<option value="all">Усі хаби</option>` + D.locs.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
+    hubOptions(hs, PO);
+    if (!ss.options.length) {
       ss.innerHTML = `<option value="all">Будь-який статус</option>` + Object.entries(STATE).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join("");
       hs.addEventListener("change", () => { PO.hub = hs.value; renderPostsTable(); });
       ss.addEventListener("change", () => { PO.state = ss.value; renderPostsTable(); });
@@ -644,7 +738,7 @@
   function renderPostsTable() {
     const { a, b } = UI.period;
     const t0 = dateAt(a).getTime(), t1 = dateAt(b).getTime() + DAY;
-    let rows = D.posts.filter(p => p.state === "SCHEDULED" || (p.t && p.t.getTime() >= t0 && p.t.getTime() < t1));
+    let rows = D.posts.filter(p => inSel(p.locId) && (p.state === "SCHEDULED" || (p.t && p.t.getTime() >= t0 && p.t.getTime() < t1)));
     if (PO.hub !== "all") rows = rows.filter(p => p.locId === PO.hub);
     if (PO.state !== "all") rows = rows.filter(p => p.state === PO.state);
     const q = PO.q.trim().toLowerCase(); if (q) rows = rows.filter(p => (p.summary || "").toLowerCase().includes(q));
@@ -660,12 +754,15 @@
   // =====================================================================
   // ROUTER + SHELL
   // =====================================================================
-  const PAGES = ["overview", "matrix", "hub", "reviews", "search", "posts", "forecast", "calls"];
-  const TITLES = { overview: "Профілі Google Business", matrix: "Матриці", reviews: "Відгуки", search: "Пошуковий попит", posts: "Публікації", forecast: "Прогноз", calls: "Дзвінки з CallRail" };
+  const PAGES = ["overview", "matrix", "hub", "reviews", "search", "posts", "health", "forecast", "calls", "export", "help"];
+  const TITLES = { overview: "Профілі Google Business", matrix: "Матриці", reviews: "Відгуки", search: "Пошуковий попит", posts: "Публікації", health: "Здоров’я профілів", forecast: "Прогноз", calls: "Дзвінки з CallRail", export: "Експорт даних", help: "Довідка" };
   const LEADS = {
     overview: "Усі хаби Freitty. Дані оновлюються щодня; Google звітує з затримкою близько двох днів.",
     matrix: "Кожна метрика як теплова таблиця: період × хаб. Темніше означає більше.",
     reviews: "Відгуки Google на профілях усіх хабів: оцінки, тексти й відповіді власника. Оновлюється щодня.",
+    health: "Чеклист повноти кожного профілю: категорії, опис, години, фото, публікації, відгуки. Що виправити, щоб Google показував хаб частіше.",
+    export: "Вивантажте будь-який набір даних у Excel, CSV чи JSON. Хаби й період беруться з фільтра.",
+    help: "Що означають метрики, як рахуються порівняння і звідки беруться дані.",
     search: "Що люди шукали в Google, перш ніж побачити профіль хабу. Google дає запити помісячно.",
     posts: "Дописи на профілях Google Business: що, де і коли вийшло. Оновлюється щодня.",
     forecast: "Три наступні місяці за вісьмома моделями, зважено за точністю на історії.",
@@ -678,10 +775,12 @@
     if (UI.page === "hub" && arg) UI.hub = arg;
     if (UI.page === "posts" && arg) UI.postsHub = arg;
     if (UI.page === "reviews" && arg) UI.reviewsHub = arg;
-    if (UI.page === "forecast") UI.fcScope = arg || UI.fcScope || "network";
+    if (UI.page === "forecast") UI.fcScope = arg || "network";
     document.querySelectorAll(".page").forEach(s => s.classList.toggle("active", s.id === "page-" + UI.page));
     document.querySelectorAll(".nav-link").forEach(a => { if (a.dataset.page === UI.page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    $("period-bar").style.display = ["forecast", "calls"].includes(UI.page) ? "none" : "";
+    $("period-bar").style.display = ["calls", "help"].includes(UI.page) ? "none" : "";
+    $("period-bar").classList.toggle("no-period", ["forecast", "health"].includes(UI.page));
+    $("hub-filter").style.display = UI.page === "hub" ? "none" : "";
     if (UI.page !== "hub") { $("page-title").textContent = TITLES[UI.page]; $("page-lead").textContent = LEADS[UI.page]; }
     closeMenu();
     if (UI.lastPage !== UI.page || UI.page === "hub") scrollTo(0, 0);
@@ -697,6 +796,8 @@
       else if (UI.page === "search") renderSearch();
       else if (UI.page === "matrix") window.Matrix && window.Matrix.render();
       else if (UI.page === "reviews") window.Reviews && window.Reviews.render();
+      else if (UI.page === "health") window.Health && window.Health.render();
+      else if (UI.page === "export") window.Export && window.Export.render();
       else if (UI.page === "posts") renderPosts();
       else if (UI.page === "forecast") window.Forecast && window.Forecast.render();
       else if (UI.page === "calls") window.CallsTab && window.CallsTab.show();
@@ -704,6 +805,68 @@
       console.error(e);
       $("banner").innerHTML = `<div class="banner err"><i class="ph ph-warning-circle" aria-hidden="true"></i><span class="body-5">Не вдалося показати розділ: ${esc(e.message)}. Оновіть сторінку; якщо не допоможе, напишіть Владу.</span></div>`;
     }
+  }
+
+
+  // ---------- hub filter UI ----------
+  const REGION = { CA: "Захід", OR: "Захід", NV: "Захід", CO: "Захід", IL: "Середній Захід", OH: "Середній Захід", MI: "Середній Захід",
+    TX: "Південь", GA: "Південь", NC: "Південь", SC: "Південь", TN: "Південь", NY: "Північний Схід", NJ: "Північний Схід" };
+  const stateOf = l => (/\b([A-Z]{2})\)?$/.exec(l.name) || [])[1] || "";
+  const regionOf = l => REGION[stateOf(l)] || "Інше";
+  function maturityOf(l) {
+    const days = D.n - 1 - D.first[l.id];
+    return days >= 365 ? "Понад рік" : days >= 180 ? "6–12 місяців" : "До 6 місяців";
+  }
+  function hubGroups() {
+    const groups = [["Тип", l => (l.type === "FREITTY" ? "FREITTY" : l.type ? "Партнерські" : "Невідомо")], ["Регіон", regionOf], ["Зрілість", maturityOf],
+      ["Google Ads", l => (l.google_ads ? "Запущено" : "Не запущено")]];
+    return groups.map(([title, fn]) => {
+      const vals = {};
+      D.locs.forEach(l => { (vals[fn(l)] = vals[fn(l)] || []).push(l.id); });
+      return { title, items: Object.entries(vals).sort((a, b) => a[0].localeCompare(b[0], "uk")) };
+    });
+  }
+  function saveSel() { store.set("gbp-hubs", JSON.stringify(L().map(l => l.name))); }
+  function restoreSel() {
+    let names = null; try { names = JSON.parse(store.get("gbp-hubs") || "null"); } catch (e) { names = null; }
+    UI.sel = new Set(Array.isArray(names) && names.length ? D.locs.filter(l => names.includes(l.name)).map(l => l.id) : D.locs.map(l => l.id));
+    if (!UI.sel.size) UI.sel = new Set(D.locs.map(l => l.id));
+  }
+  function hubLabel() {
+    const n = UI.sel.size, N = D.locs.length;
+    if (n === N) return `Усі хаби (${N})`;
+    for (const g of hubGroups()) for (const [name, ids] of g.items) if (ids.length === n && ids.every(id => UI.sel.has(id))) return `${name} (${n})`;
+    if (n === 1) return L()[0].name;
+    return `${n} з ${N} хабів`;
+  }
+  function renderHubFilter() {
+    $("hf-label").textContent = hubLabel();
+    const q = ($("hf-q").value || "").trim().toLowerCase();
+    $("hf-groups").innerHTML = hubGroups().map(g => `<div class="row"><span>${esc(g.title)}</span>${g.items.map(([name, ids]) => {
+      const on = ids.every(id => UI.sel.has(id)) && UI.sel.size === ids.length;
+      return `<button type="button" class="chip" aria-pressed="${on}" data-ids="${ids.join(",")}">${esc(name)} · ${ids.length}</button>`; }).join("")}</div>`).join("");
+    $("hf-list").innerHTML = D.locs.filter(l => !q || l.name.toLowerCase().includes(q)).map(l =>
+      `<label><input type="checkbox" value="${esc(l.id)}" ${UI.sel.has(l.id) ? "checked" : ""}>${esc(l.name)}</label>`).join("") || `<span class="caption-5 muted">Нічого не знайдено</span>`;
+    $("hf-groups").querySelectorAll(".chip").forEach(ch => ch.addEventListener("click", () => { UI.sel = new Set(ch.dataset.ids.split(",")); applySel(); }));
+    $("hf-list").querySelectorAll("input").forEach(cb => cb.addEventListener("change", () => {
+      if (cb.checked) UI.sel.add(cb.value); else UI.sel.delete(cb.value);
+      if (!UI.sel.size) { UI.sel.add(cb.value); cb.checked = true; }   // never an empty dashboard
+      applySel();
+    }));
+  }
+  let selTimer = null;
+  function applySel() { saveSel(); renderHubFilter(); clearTimeout(selTimer); selTimer = setTimeout(renderPage, 120); }
+  function initHubFilter() {
+    const btn = $("hf-btn"), panel = $("hf-panel");
+    const open = on => { panel.hidden = !on; btn.setAttribute("aria-expanded", String(on)); if (on) { renderHubFilter(); $("hf-q").focus(); } };
+    btn.addEventListener("click", () => open(panel.hidden));
+    $("hf-done").addEventListener("click", () => open(false));
+    $("hf-all").addEventListener("click", () => { UI.sel = new Set(D.locs.map(l => l.id)); applySel(); });
+    $("hf-none").addEventListener("click", () => { const first = D.locs[0]; UI.sel = new Set([first.id]); applySel(); });
+    $("hf-q").addEventListener("input", renderHubFilter);
+    document.addEventListener("click", e => { if (!panel.hidden && !$("hub-filter").contains(e.target)) open(false); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { open(false); btn.focus(); } });
+    document.querySelectorAll("#cmp-mode button").forEach(b => b.addEventListener("click", () => { UI.cmp = b.dataset.v; store.set("gbp-cmp", UI.cmp); syncPeriodUI(); renderPage(); }));
   }
 
   // mobile menu
@@ -762,6 +925,8 @@
       $("freshness-text").textContent = "Немає даних";
       return;
     }
+    restoreSel(); UI.cmp = store.get("gbp-cmp") === "yoy" ? "yoy" : "prev";
+    initHubFilter(); renderHubFilter();
     const saved = store.get("gbp-period");
     setPreset(["30", "90", "180", "365", "all"].includes(saved) ? saved : "180");
     renderFreshness();
@@ -769,6 +934,6 @@
   }
 
   // shared with forecast.js / calls.js
-  window.GBP = { D, UI, sum, sumAll, hubStats, months, dateAt, idxOf, fmtInt, fmtPct, fmtDelta, fmtDate, fmtDay, MON, MON_FULL, METRIC_SETS, METRIC_LABEL, renderKpis, legend, empty, sortable, th, sortRows, hubLink, esc, store, DAY };
+  window.GBP = { D, UI, L, inSel, hubOptions, regionOf, maturityOf, prevRange, cmpLabel, covDays, sum, sumAll, hubStats, months, dateAt, idxOf, fmtInt, fmtPct, fmtDelta, fmtDate, fmtDay, MON, MON_FULL, METRIC_SETS, METRIC_LABEL, renderKpis, legend, empty, sortable, th, sortRows, hubLink, esc, store, DAY };
   boot();
 })();
