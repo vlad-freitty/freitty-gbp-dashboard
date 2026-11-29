@@ -456,6 +456,13 @@ manual_locations:
     lng: -121.2938781
     verified: true
     google_ads: true
+  - name: "Greenwood, IN"
+    location_id: "15498212371567520694"
+    account_id: "103892325125293989241"
+    address: "98 S Park Blvd unit b, Greenwood, IN 46143-8836"
+    maps_url: "https://maps.google.com/maps?cid=1010016743937436624"
+    review_url: "https://search.google.com/local/writereview?placeid=ChIJ5-MKSMZDa4gR0GuWl-BMBA4"
+    auto_added: "2026-11-29"   # found by the daily pull; add the ClickUp facts by hand
 
 # =====================================================================
 # AUTO-MODE CACHE
