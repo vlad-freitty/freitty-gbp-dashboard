@@ -7,6 +7,8 @@
     "test": "node scripts/test.mjs"
   },
   "dependencies": {
-    "@vercel/functions": "3.11.1"
+    "@vercel/blob": "2.9.0",
+    "@vercel/functions": "3.11.1",
+    "yaml": "2.9.1"
   }
 }

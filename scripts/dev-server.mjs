@@ -14,6 +14,10 @@ Object.assign(process.env, {
   AUTH_TENANT_ID: "dev-tenant", AUTH_CLIENT_ID: "dev-client",
   SESSION_SECRET: "dev-only-secret-dev-only-secret-0000", CALLRAIL_API_KEY: "test-key",
 });
+// «Оновити дані» locally: data goes to .devblob/ instead of Vercel Blob; Google is real if token.json exists
+process.chdir(root);   // lib/refresh.js and lib/store.js read files relative to the project root, as on Vercel
+process.env.DEV_BLOB_DIR = join(root, ".devblob");
+if (!process.env.GBP_TOKEN_JSON) process.env.GBP_TOKEN_JSON = await readFile(join(root, "token.json"), "utf8").catch(() => "");
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => callrailMock(String(url), init) || realFetch(url, init);
@@ -23,6 +27,8 @@ const middleware = (await import("../middleware.js")).default;
 const routes = {
   "/api/calls": await import("../api/calls.js"),
   "/api/me": await import("../api/me.js"),
+  "/api/data": await import("../api/data.js"),
+  "/api/refresh": await import("../api/refresh.js"),
   "/api/auth/logout": await import("../api/auth/logout.js"),
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".css": "text/css" };

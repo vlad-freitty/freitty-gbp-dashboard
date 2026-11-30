@@ -1,5 +1,5 @@
 // Gates the whole site (dashboard, data.json, /api/calls) behind a Microsoft sign-in.
-// Only /api/auth/* is reachable without a session. Signed-out visitors see our own sign-in
+// Only /api/auth/* and /api/cron/* (Vercel Cron, checked against CRON_SECRET there) skip the session. Signed-out visitors see our own sign-in
 // page first (same as the CS Wiki); Microsoft opens only after they press the button.
 
 import { next } from "@vercel/functions";
@@ -7,7 +7,7 @@ import { authConfig, currentUser } from "./lib/session.js";
 import { landing, esc } from "./lib/pages.js";
 
 export const config = {
-  matcher: ["/((?!api/auth/).*)"],
+  matcher: ["/((?!api/auth/|api/cron/).*)"],
 };
 
 export default async function middleware(request) {

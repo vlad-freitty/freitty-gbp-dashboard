@@ -11,12 +11,11 @@ Google Business Profile stats for all FREITTY locations, refreshed automatically
   - **Дзвінки**: the live CallRail log.
 - **Design**: `site/styles.css` holds the tokens: Geist font, named text styles on the Tailwind scale, spacing tokens, flat surfaces, and Phosphor icons. Charts are hand-built SVG in `site/charts.js`, using the validated categorical palette.
 - **Search intent**: `site/intent.js`. Terms that are already labelled in the GBP tracker use `site/intent_labels.json`. New terms are classified by rules, which agree with the tracker on 88% of terms and 90% of chart groups.
-- **Data**: `site/data.json` is the single source of truth in git (about 2 MB). It holds daily metrics since Nov 2024, monthly keywords, and the current posts of every profile.
-- **Refresh**: GitHub Actions (`.github/workflows/daily-pull.yml`) runs every day at 06:15 UTC:
-  1. `data_io.py import` rebuilds `gbp.db` from `data.json`.
-  2. `pull_gbp.py --days 14` re-pulls the last 14 days of metrics and keywords, plus every profile's posts, then upserts them.
-  3. `data_io.py export` writes `data.json` back.
-  4. The workflow commits the change, and Vercel redeploys automatically.
+- **Data**: lives in a private Vercel Blob (`gbp/data.json`, about 2.5 MB): daily metrics since Nov 2024, monthly keywords, posts, reviews and profile facts. `site/data.json` in git is only the seed, served until the first refresh writes the blob.
+- **Refresh, all on Vercel** (`lib/refresh.js`, Google calls in `lib/gbp.js`), about 25 seconds and 190 Google requests:
+  - **Daily**: Vercel Cron calls `/api/cron/refresh` once a day between 07:00 and 07:59 UTC (Hobby fires anywhere in the hour). It is guarded by `CRON_SECRET`.
+  - **«Оновити дані» button** in the header: `POST /api/refresh` for any signed-in user. A click within 10 minutes of a successful refresh is skipped, and a lock stops two runs at once.
+  - Each run checks every GBP account for new profiles, re-pulls the last 14 days of metrics and keywords (540 days for a hub with no history yet), replaces posts, reviews and profile facts, and saves the blob. The page reads it through `/api/data`. Nothing is committed and there is no redeploy.
 - **Trailing zeros**: Google returns zeros for days it hasn't reported yet, usually the last 2–3 days. The dashboard ends the data on the last day with any views, so those zeros never read as a drop.
 
 ## What's new (Nov 28): filters, health, export
@@ -38,69 +37,30 @@ Google Business Profile stats for all FREITTY locations, refreshed automatically
 
 ## One-time setup
 
-1. **GitHub secret `GBP_TOKEN_JSON`**: go to repo → Settings → Secrets and variables → Actions → New repository secret. Paste the full contents of `token.json` (from the local GBP folder). This is the OAuth token of the Google account that manages the GBP locations.
-2. **Vercel**: Add New → Project → import this repo. Use Framework *Other* and keep everything else at its defaults. `vercel.json` already serves `site/`.
-3. **First run**: open Actions → *Daily GBP pull* → Run workflow and keep `days` = 14.
+In Vercel → the project → Settings:
 
-Data commits are authored as `vlad-freitty`'s noreply address, because Vercel Hobby only auto-deploys private-repo commits made by the owner. To use someone else, set the repo variables `COMMIT_AUTHOR_NAME` and `COMMIT_AUTHOR_EMAIL`.
-
-## Sign-in and the Calls tab
-
-The whole site (dashboard, `data.json`, calls) is behind **Microsoft sign-in**: only accounts in the FREITTY Microsoft tenant get in (`middleware.js`). The **Calls** tab reads the call log **live from CallRail** through `/api/calls`. Customer phone numbers are never written to git.
-
-- Channels (Google Ads, Google Maps Ads, Google Maps organic, Google organic site) come from the rules in `CHANNEL_RULES` in `lib/callrail.js`. The *Sources in CallRail* table at the bottom of the tab shows how each tracking number was counted.
-- CallRail keeps calls for 25 months, so that's the longest period you can pick.
-
-### One-time setup
-
-1. **Microsoft Entra app** (portal.azure.com → Microsoft Entra ID → App registrations → New registration). This needs an admin of the FREITTY Microsoft 365 account.
-   - Name: `FREITTY dashboard`. Account type: *this organizational directory only*.
-   - Redirect URI: platform **Web**, `https://<vercel-domain>/api/auth/callback`.
-   - Authentication → tick **ID tokens**. No client secret is needed.
-   - Copy the **Application (client) ID** and the **Directory (tenant) ID**.
-2. **CallRail API key**: CallRail → Settings → Integrations → API Keys → create a key. Use a user that can see every company.
-3. **Vercel** → Project → Settings → Environment Variables (Production):
-
-   | Name | Value |
-   |---|---|
-   | `AUTH_TENANT_ID` | Directory (tenant) ID |
-   | `AUTH_CLIENT_ID` | Application (client) ID |
-   | `SESSION_SECRET` | random string, 32+ characters (`node -e "console.log(crypto.randomBytes(32).toString('base64url'))"`) |
-   | `CALLRAIL_API_KEY` | CallRail API key |
-   | `CALLRAIL_ACCOUNT_ID` | optional: the first account on the key is used by default |
-   | `ALLOWED_EMAILS` | optional: comma-separated list. If set, only these people can open the dashboard. |
-   | `SESSION_HOURS` | optional: sign-in lasts 12 hours by default (same as the CS Wiki) |
-
-   Set these **before** pushing. Until the three `AUTH_*`/`SESSION_SECRET` variables exist, the site shows "Вхід ще не налаштовано" instead of the dashboard.
-4. **Who can sign in** (same as the CS Wiki): Entra → Enterprise applications → this app → Properties → *Assignment required* = **Yes**, then add people or groups under *Users and groups*. Anyone not assigned gets "Доступ до дашборда не надано". Without this, everyone in the FREITTY tenant can sign in (or only `ALLOWED_EMAILS`, if set).
-5. To sign everyone out immediately, change `SESSION_SECRET` and redeploy.
-
-Signed-out visitors first see the dashboard's own sign-in page with a "Увійти через Microsoft" button. Microsoft then always shows the account picker (`prompt=select_account`), as in the CS Wiki.
-
-### Local preview with fake data
-
-`npm install`, then `npm test` runs the offline tests. `npm run dev` starts http://localhost:8765 with **fake** calls and a fake sign-in. It never calls CallRail or Microsoft.
+1. **Storage → Create → Blob**, then connect the store to this project (all environments). This adds the Blob credentials automatically.
+2. **Environment Variables**:
+   - `GBP_TOKEN_JSON`: the full contents of `token.json` (the OAuth token of the Google login that manages the GBP locations).
+   - `CRON_SECRET`: any random string of 16+ characters. Vercel sends it to the cron route.
+3. **Redeploy**, then press «Оновити дані» once to write the first blob.
 
 ## Day to day
 
 Nothing to do. Open the Vercel URL.
 
-- If the header warns that the data is old, check GitHub → Actions. GitHub also emails the repo owner when a run fails.
-- **Token revoked or expired** (the run log says `GBP_TOKEN_JSON refresh failed`): fix it locally:
+- If the header warns that the data is old, press «Оновити дані». If the button reports an error, the message says what failed. Cron logs are in Vercel → Logs, filtered by `/api/cron/refresh`.
+- **Token revoked or expired** (the button says `Google token refresh failed`): fix it locally:
   1. Put `credentials.json` next to `pull_gbp.py`.
   2. Run `python pull_gbp.py --auth`.
-  3. Paste the new `token.json` into the secret.
-- **New location**: nothing to do. Every daily pull lists the profiles of every GBP account the token can see. A profile missing from `locations.yaml` is appended there (marked `auto_added`), gets its full history (540 days) in the same run, and the bot commits both files. The overview then shows a «Новий профіль у GBP» signal until the hub gets its ClickUp facts (type, operator, CallRail, page, coordinates); ask Claude to add them. To keep a test or duplicate profile out, put its id in `ignore_locations`. A hub added by hand also gets the full history on its next pull. The profile only shows up once the Google login behind `GBP_TOKEN_JSON` can see it, i.e. it sits in one of the two GBP accounts or that login is a manager on it.
+  3. Paste the new `token.json` into the Vercel variable `GBP_TOKEN_JSON` and redeploy.
+- **New location**: nothing to do. Every refresh lists the profiles of every GBP account the token can see. A profile not in the data yet is added with its full history (540 days). The overview then shows a «Новий профіль у GBP» signal until the hub gets its ClickUp facts in `locations.yaml` (type, operator, CallRail, page, coordinates); ask Claude to add them. Facts in `locations.yaml` are applied on every refresh. To keep a test or duplicate profile out, put its id in `ignore_locations`. A profile shows up only once the Google login behind `GBP_TOKEN_JSON` can see it, i.e. it sits in one of the two GBP accounts or that login is a manager on it.
 - **Thresholds for the *Needs attention* tab**: edit `SIG` at the top of the signals section in `site/index.html`. The defaults are: a drop of 30% or more is red, growth of 50% or more is green, and locations with a small baseline are ignored.
 
 ## Local run (optional)
 
-```
-pip install -r requirements.txt
-python data_io.py import
-python pull_gbp.py            # needs credentials.json + token.json locally
-python data_io.py export
-python -m http.server 8765 --directory site
-```
+`npm run dev` serves the site at http://localhost:8765 with a fake sign-in (`/__dev/login`). There, «Оновити дані» calls Google for real (with the local `token.json`) and stores the data in `.devblob/` instead of Vercel Blob.
+
+The Python scripts (`pull_gbp.py`, `data_io.py`) still work for one-off jobs on the local `gbp.db` and `site/data.json`, for example a full re-pull. They don't touch the Vercel Blob.
 
 `credentials.json`, `token.json`, `gbp.db` and CSVs are git-ignored. Never commit them.

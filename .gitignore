@@ -13,6 +13,7 @@ locations_cache.json
 __pycache__/
 
 # local tooling
+.devblob/
 .claude/
 
 # node

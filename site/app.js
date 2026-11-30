@@ -55,7 +55,9 @@
 
   // ---------- data ----------
   async function load() {
-    const [res, lab, evr] = await Promise.all([fetch("data.json", { cache: "no-store" }), fetch("intent_labels.json").catch(() => null), fetch("events.json", { cache: "no-store" }).catch(() => null)]);
+    // live data from Vercel Blob (/api/data); the static copy only where that API isn't there (local preview)
+    const getData = async () => { try { const r = await fetch("/api/data", { cache: "no-store" }); if (r.ok || r.status === 401) return r; } catch (e) { /* no API */ } return fetch("data.json", { cache: "no-store" }); };
+    const [res, lab, evr] = await Promise.all([getData(), fetch("intent_labels.json").catch(() => null), fetch("events.json", { cache: "no-store" }).catch(() => null)]);
     D.events = evr && evr.ok ? await evr.json().catch(() => []) : [];
     if (!res.ok) throw new Error(`data.json: HTTP ${res.status}`);
     const j = await res.json();
@@ -959,12 +961,36 @@
     $("freshness-text").textContent = `Дані по ${fmtDate(D.end)} · оновлено ${gen.toLocaleString("uk-UA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
     const stale = lag > 6;
     $("freshness").classList.toggle("stale", stale);
-    if (stale) $("banner").innerHTML = `<div class="banner warn"><i class="ph ph-warning" aria-hidden="true"></i><span class="body-5">Останні дані ${lag} дн. тому (норма 2–3). Щоденне оновлення, ймовірно, не спрацювало: перевірте GitHub → Actions.</span></div>`;
+    if (stale) $("banner").innerHTML = `<div class="banner warn"><i class="ph ph-warning" aria-hidden="true"></i><span class="body-5">Останні дані ${lag} дн. тому (норма 2–3). Щоденне оновлення, ймовірно, не спрацювало: натисніть «Оновити дані».</span></div>`;
     else if (D.meta.last_pull && D.meta.last_pull.status === "partial") $("banner").innerHTML = `<div class="banner warn"><i class="ph ph-warning" aria-hidden="true"></i><span class="body-5">Останнє оновлення пройшло частково, деякі хаби не завантажились. Наступне оновлення спробує знову.</span></div>`;
+  }
+
+  // «Оновити дані»: runs the same refresh as the daily Vercel cron, then reloads the page with the new data
+  function initRefresh() {
+    const btn = $("refresh-btn"), msg = $("refresh-msg");
+    const say = (t, err) => { msg.textContent = t; msg.classList.toggle("err", !!err); };
+    btn.addEventListener("click", async () => {
+      btn.disabled = true; btn.classList.add("busy"); btn.querySelector("span").textContent = "Оновлюю…";
+      say("Тягну свіжі дані з Google, це до хвилини.");
+      try {
+        const r = await fetch("/api/refresh", { method: "POST" });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 404) throw new Error("кнопка працює лише на сайті у Vercel");
+        if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+        if (j.skipped) { say(j.message + ". Свіжіших даних у Google ще немає."); return; }
+        say(j.added && j.added.length ? `Готово. Нові хаби: ${j.added.join(", ")}. Перезавантажую…` : "Готово. Перезавантажую…");
+        setTimeout(() => location.reload(), 600);
+      } catch (e) {
+        say(`Не вдалося оновити: ${e.message}`, true);
+      } finally {
+        btn.disabled = false; btn.classList.remove("busy"); btn.querySelector("span").textContent = "Оновити дані";
+      }
+    });
   }
 
   async function boot() {
     initShell();
+    initRefresh();
     route();
     try {
       await load();

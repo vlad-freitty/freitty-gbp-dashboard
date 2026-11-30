@@ -51,9 +51,13 @@
   <header class="page-head">
     <div>
       <h1 class="heading-5" id="page-title">Профілі Google Business</h1>
-      <p class="lead body-6" id="page-lead">Усі хаби Freitty. Дані оновлюються щодня; Google звітує з затримкою близько двох днів.</p>
+      <p class="lead body-6" id="page-lead">Усі хаби Freitty. Дані оновлюються щодня автоматично або кнопкою; Google звітує з затримкою близько двох днів.</p>
     </div>
-    <span class="freshness caption-4" id="freshness"><span class="dot"></span><span id="freshness-text">Завантаження…</span></span>
+    <div class="head-side">
+      <span class="freshness caption-4" id="freshness"><span class="dot"></span><span id="freshness-text">Завантаження…</span></span>
+      <button type="button" class="btn refresh-btn" id="refresh-btn" title="Завантажити свіжі дані з Google зараз (займає до хвилини)"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i><span>Оновити дані</span></button>
+      <span class="refresh-msg caption-4" id="refresh-msg" role="status" aria-live="polite"></span>
+    </div>
   </header>
   <div id="banner"></div>
 

@@ -2,7 +2,34 @@
   "buildCommand": "",
   "outputDirectory": "site",
   "cleanUrls": true,
+  "functions": {
+    "api/refresh.js": {
+      "maxDuration": 300,
+      "includeFiles": "{site/data.json,locations.yaml}"
+    },
+    "api/cron/refresh.js": {
+      "maxDuration": 300,
+      "includeFiles": "{site/data.json,locations.yaml}"
+    },
+    "api/data.js": {
+      "includeFiles": "site/data.json"
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/refresh",
+      "schedule": "0 7 * * *"
+    }
+  ],
   "headers": [
-    { "source": "/data.json", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] }
+    {
+      "source": "/data.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
   ]
 }
