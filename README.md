@@ -13,7 +13,7 @@ Google Business Profile stats for all FREITTY locations, refreshed automatically
 - **Search intent**: `site/intent.js`. Terms that are already labelled in the GBP tracker use `site/intent_labels.json`. New terms are classified by rules, which agree with the tracker on 88% of terms and 90% of chart groups.
 - **Data**: lives in a private Vercel Blob (`gbp/data.json`, about 2.5 MB): daily metrics since Nov 2024, monthly keywords, posts, reviews and profile facts. `site/data.json` in git is only the seed, served until the first refresh writes the blob.
 - **Refresh, all on Vercel** (`lib/refresh.js`, Google calls in `lib/gbp.js`), about 25 seconds and 190 Google requests:
-  - **Daily**: Vercel Cron calls `/api/cron/refresh` once a day between 07:00 and 07:59 UTC (Hobby fires anywhere in the hour). It is guarded by `CRON_SECRET`.
+  - **Daily**: Vercel Cron calls `/api/cron/refresh` once a day between 14:00 and 14:59 UTC, i.e. 16:00–16:59 Kyiv in winter and 17:00–17:59 in summer (Hobby fires anywhere in the hour; cron runs in UTC). It is guarded by `CRON_SECRET`.
   - **«Оновити дані» button** in the header: `POST /api/refresh` for any signed-in user. A click within 10 minutes of a successful refresh is skipped, and a lock stops two runs at once.
   - Each run checks every GBP account for new profiles, re-pulls the last 14 days of metrics and keywords (540 days for a hub with no history yet), replaces posts, reviews and profile facts, and saves the blob. The page reads it through `/api/data`. Nothing is committed and there is no redeploy.
 - **Trailing zeros**: Google returns zeros for days it hasn't reported yet, usually the last 2–3 days. The dashboard ends the data on the last day with any views, so those zeros never read as a drop.
